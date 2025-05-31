@@ -38,15 +38,15 @@ This repository is structured as follows:
 Pre-built Singularity image files (`.sif`) based on this definition may be available on Sylabs Cloud.
 *(Please update this section with your specific Sylabs Cloud repository details if you host them publicly)*
 
-**Example Placeholder:**
+**TODO: Placeholder:**
 ```bash
 # x86_64 architecture  
-# singularity pull --arch amd64 library://your-user/your-repo/rfdiffusion:latest # TODO: Add actual SIF link here
+singularity pull --arch amd64 ...
 ```
 
 **Note:** To verify the authenticity of the containers, please verify the key using:
 ```bash
-# singularity key import keys/mypublic.pem 
+singularity key import keys/mypublic.pem 
 ```
 
 ## Building the Container
