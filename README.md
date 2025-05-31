@@ -41,13 +41,12 @@ Pre-built Singularity image files (`.sif`) based on this definition may be avail
 **Example Placeholder:**
 ```bash
 # x86_64 architecture  
-# singularity pull --arch amd64 library://your-user/your-repo/rfdiffusion:latest 
+# singularity pull --arch amd64 library://your-user/your-repo/rfdiffusion:latest # TODO: Add actual SIF link here
 ```
 
-**Note:** If you provide pre-built containers, include instructions to verify their authenticity, for example:
+**Note:** To verify the authenticity of the containers, please verify the key using:
 ```bash
 # singularity key import keys/mypublic.pem 
-# (Ensure you provide your public key if you sign your containers)
 ```
 
 ## Building the Container
