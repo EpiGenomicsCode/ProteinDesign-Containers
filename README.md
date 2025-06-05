@@ -20,7 +20,7 @@ This repository contains scripts to build a Singularity container for the **RFdi
 
 ## Model Weights Download
 
-The RFdiffusion container automatically downloads the required model weights during the build process using the `scripts/download_models.sh` script from the official RFdiffusion repository. These weights are stored within `/app/RFdiffusion/models` inside the container and are also copied to the Python package path for RFdiffusion. No separate manual download of model weights is typically required to use the container.
+The RFdiffusion container automatically downloads the required model weights during the build process using the `scripts/download_models.sh` script from the official RFdiffusion repository. These weights are then moved to the RFdiffusion Python package path within the container, making them directly accessible to the software. No separate manual download or handling of model weights is typically required to use the container.
 
 For specific model versions or advanced use cases, refer to the RFdiffusion documentation.
 
@@ -35,13 +35,11 @@ This repository is structured as follows:
 
 ## Pre-built Containers (Sylabs Cloud)
 
-Pre-built Singularity image files (`.sif`) based on this definition may be available on Sylabs Cloud.
-*(Please update this section with your specific Sylabs Cloud repository details if you host them publicly)*
+Pre-built Singularity image files (`.sif`) based on this definition are available on Sylabs Cloud. You can pull the x86_64 container directly using the following command:
 
-**TODO: Placeholder:**
 ```bash
 # x86_64 architecture  
-singularity pull --arch amd64 ...
+singularity pull --arch amd64 library://rfdiffusion/repo/rfdiffusion:amd64
 ```
 
 **Note:** To verify the authenticity of the containers, please verify the key using:

@@ -50,6 +50,14 @@ flags.DEFINE_integer(
     1,
     "Number of designs to generate. (corresponds to inference.num_designs)",
 )
+flags.DEFINE_string(
+    "schedule_directory_path",
+    None,
+    "Host path for RFdiffusion schedule directory. If provided, it will be "
+    "bind-mounted to /app/RFdiffusion/schedules. If not, a 'schedules' "
+    "subdirectory will be created in the output_prefix's parent directory "
+    "and used.",
+)
 
 # --- Singularity Execution Flags ---
 flags.DEFINE_string(
@@ -110,6 +118,26 @@ def main(argv):
     if FLAGS.num_designs:
         rfdiffusion_cmd_parts.append(f"inference.num_designs={FLAGS.num_designs}")
 
+    # Handle schedule directory path for RFdiffusion
+    schedule_dir_container = "/app/RFdiffusion/schedules" # Fixed internal path
+
+    if FLAGS.schedule_directory_path:
+        # User provided a schedule directory path
+        abs_schedule_dir_host = os.path.abspath(FLAGS.schedule_directory_path)
+        os.makedirs(abs_schedule_dir_host, exist_ok=True)
+        host_schedule_path_to_mount = abs_schedule_dir_host
+    else:
+        # Default: create 'schedules' subdir in output_prefix's parent directory
+        if not FLAGS.output_prefix:
+            print("ERROR: --output_prefix is required to auto-create a schedule directory.")
+            sys.exit(1)
+        output_parent_dir = os.path.dirname(os.path.abspath(FLAGS.output_prefix))
+        default_schedule_dir_host = os.path.join(output_parent_dir, "schedules")
+        os.makedirs(default_schedule_dir_host, exist_ok=True)
+        host_schedule_path_to_mount = default_schedule_dir_host
+    
+    rfdiffusion_cmd_parts.append(f"inference.schedule_directory_path={schedule_dir_container}")
+
     # Add any unknown arguments (passthrough to run_inference.py)
     # These are arguments not explicitly defined by absl flags in this script
     # and will be passed as is to the underlying RFdiffusion script.
@@ -138,12 +166,21 @@ def main(argv):
         abs_model_dir = os.path.abspath(FLAGS.model_directory_path)
         auto_mounts.add(abs_model_dir)
 
+    # Add the determined schedule host path to auto_mounts to ensure it's included
+    # The actual binding with the specific container path is handled next.
+    auto_mounts.add(host_schedule_path_to_mount)
+
     all_bind_paths = list(auto_mounts)
     if FLAGS.bind_mounts:
         all_bind_paths.extend(FLAGS.bind_mounts)
     
+    if host_schedule_path_to_mount in all_bind_paths:
+        all_bind_paths.remove(host_schedule_path_to_mount)
+    all_bind_paths.append(f"{host_schedule_path_to_mount}:{schedule_dir_container}")
+    
     # Ensure no empty strings in bind paths from potential misconfigurations
-    all_bind_paths = [p for p in all_bind_paths if p] 
+    all_bind_paths = [p for p in all_bind_paths if p and p != f":{schedule_dir_container}"] # Filter out malformed default
+    all_bind_paths = list(set(all_bind_paths)) # Remove duplicates
 
     # Environment variables
     env_vars = {}

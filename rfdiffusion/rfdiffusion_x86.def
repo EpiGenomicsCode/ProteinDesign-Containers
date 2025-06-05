@@ -6,23 +6,24 @@ From: nvcr.io/nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         git wget \
         python3.9 python3-pip && \
+
     python3.9 -m pip install -q -U --no-cache-dir pip && \
+
     rm -rf /var/lib/apt/lists/* && apt-get autoremove -y && apt-get clean
 
-    # Clone RFdiffusion repository and its submodules
+    # Clone RFdiffusion repository and pull submodule(s)
     git clone https://github.com/RosettaCommons/RFdiffusion.git /app/RFdiffusion
     cd /app/RFdiffusion
     git submodule update --init --recursive
 
-    # Install core Python dependencies (numpy, dgl, torch)
+    # Install Python dependencies in separate steps
     python3.9 -m pip install -q --no-cache-dir \
-        \'numpy<2\' \
+        'numpy<2' \
         dgl==1.0.2+cu116 -f https://data.dgl.ai/wheels/cu116/repo.html
 
     python3.9 -m pip install -q --no-cache-dir \
         torch==1.12.1+cu116 --extra-index-url https://download.pytorch.org/whl/cu116
 
-    # Install other Python dependencies (e3nn, wandb, etc.)
     python3.9 -m pip install -q --no-cache-dir \
         e3nn==0.3.3 \
         wandb==0.12.0 \
@@ -32,23 +33,24 @@ From: nvcr.io/nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
         hydra-core==1.3.2 \
         pyrsistent==0.19.3
 
-    # Install RFdiffusion local packages
+    # Install RFdiffusion local packages (SE3Transformer and RFdiffusion)
     python3.9 -m pip install -q --no-cache-dir /app/RFdiffusion/env/SE3Transformer
     python3.9 -m pip install -q --no-cache-dir /app/RFdiffusion --no-deps
 
-    # Download RFdiffusion model weights
+    # Download RFdiffusion model weights into /app/RFdiffusion/models
     bash /app/RFdiffusion/scripts/download_models.sh /app/RFdiffusion/models
 
-    # Copy downloaded models into the installed rfdiffusion package path for access
-    PYSPKG=$(python3.9 -c "import site, os; print(os.path.join(site.getsitepackages()[0],'\'\'\'rfdiffusion\'\'\'','models'))")
+    # Copy downloaded models into the installed rfdiffusion package path
+    PYSPKG=$(python3.9 -c "import site, os; print(os.path.join(site.getsitepackages()[0],'rfdiffusion','models'))")
     mkdir -p $PYSPKG
-    cp -r /app/RFdiffusion/models/* $PYSPKG/
+    mv /app/RFdiffusion/models/* $PYSPKG/ 
+    rm -rf /app/RFdiffusion/models
 
 %environment
-    # Set DGL backend to PyTorch
+    # Set environment variable for DGL to use PyTorch backend
     export DGLBACKEND="pytorch"
 
 %runscript
-    # Default runscript: execute RFdiffusion inference
+    # Default command when the container is run: execute RFdiffusion inference
     cd /app/RFdiffusion
-    exec python3.9 scripts/run_inference.py "$@" 
+    exec python3.9 scripts/run_inference.py "$@"
