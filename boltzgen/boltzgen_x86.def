@@ -1,0 +1,64 @@
+Bootstrap: docker
+From: nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+
+%post
+    set -ex
+    export DEBIAN_FRONTEND=noninteractive
+
+    # Install basic dependencies
+    apt-get update && apt-get install -y --no-install-recommends \
+        curl \
+        wget \
+        ca-certificates \
+        libgl1 \
+        kalign \
+        gcc \
+        g++ \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+    # Install Miniforge (conda/mamba)
+    curl -L -O "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh"
+    bash Miniforge3-Linux-x86_64.sh -b -p /opt/conda
+    rm Miniforge3-Linux-x86_64.sh
+
+    # Initialize conda
+    . /opt/conda/etc/profile.d/conda.sh
+    
+    # Create environment with Python 3.12 as per BoltzGen README
+    conda create -n bg python=3.12 -y
+    conda activate bg
+
+    # Install BoltzGen - let pip handle all dependencies properly
+    pip install boltzgen
+
+    # Clean up conda caches to reduce image size
+    conda clean -afy
+    pip cache purge
+
+%environment
+    # Activate conda environment
+    . /opt/conda/etc/profile.d/conda.sh
+    conda activate bg
+    
+    # HF_HOME will be provided via bind mount at runtime
+    export HF_HOME=${HF_HOME:-/models}
+    
+    # Cache directories
+    export NUMBA_CACHE_DIR=/tmp/numba_cache
+    export MPLCONFIGDIR=/tmp/matplotlib_cache
+
+%runscript
+    . /opt/conda/etc/profile.d/conda.sh
+    conda activate bg
+    if [ $# -eq 0 ]; then
+        boltzgen --help
+    else
+        exec boltzgen "$@"
+    fi
+
+%help
+    BoltzGen Singularity container (conda-based installation)
+    
+    Usage:
+        singularity exec --nv -B ./models:/models boltzgen_x86.sif boltzgen run example.yaml --output output
