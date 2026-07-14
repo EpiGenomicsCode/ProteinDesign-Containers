@@ -1,6 +1,8 @@
 #!/bin/bash
 
-# This script runs BoltzGen using the Singularity container with the downloaded weights.
+# Run BoltzGen via the Singularity container with host-side weights.
+# Upstream: https://github.com/HannesStark/boltzgen — cite Stark et al. 2025.
+# See README.md for attribution.
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 MODEL_DIR="${SCRIPT_DIR}/models"

@@ -1,0 +1,39 @@
+# Singularity / Apptainer images and build caches
+*.sif
+*.sqfs
+.apptainer_cache/
+.apptainer_tmp/
+
+# Model weights / checkpoints (download separately)
+**/models/*
+!**/models/.gitkeep
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# SLURM / runtime logs and local outputs
+logs/
+*.out
+*.err
+smoke_out*/
+out/
+**/smoke_all_*/
+
+# Python / editor
+__pycache__/
+*.py[cod]
+.Python
+.venv/
+venv/
+.env.local
+.DS_Store
+*.swp
+*~
+
+# Secrets — never commit tokens or private keys
+**/access_token*
+**/*passphrase*
+**/*private*.asc
+**/*secret*.asc

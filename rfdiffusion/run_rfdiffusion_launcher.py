@@ -1,5 +1,10 @@
 '''
-Convenience launcher for RFdiffusion Singularity container.
+Convenience launcher for the RFdiffusion Singularity container.
+
+ATTRIBUTION: This script only wraps the official RFdiffusion software for
+Singularity/HPC use. Upstream: https://github.com/RosettaCommons/RFdiffusion
+(Baker Lab / Institute for Protein Design). Please cite Watson et al., Nature
+2023 (doi:10.1038/s41586-023-06415-8). See rfdiffusion/README.md for details.
 
 This script handles the common case of running RFdiffusion inference,
 allowing users to specify input PDBs, output directories, and other
@@ -10,7 +15,7 @@ Example:
     --input_pdb /path/to/your/input.pdb \
     --output_prefix /path/to/your/output_dir/prefix \
     "inference.num_designs=5" \
-    "contigmap.contigs=[100-100]" 
+    "contigmap.contigs=[100-100]"
 '''
 
 import os
@@ -188,6 +193,7 @@ def main(argv):
         env_vars["NVIDIA_VISIBLE_DEVICES"] = FLAGS.gpu_devices
 
     print(f"--- Running RFdiffusion in Singularity Container ({FLAGS.sif_path}) ---")
+    print("Upstream: https://github.com/RosettaCommons/RFdiffusion  (cite Watson et al., Nature 2023)")
     print(f"Command: {' '.join(rfdiffusion_cmd_parts)}")
     print(f"Singularity options: {options}")
     print(f"Bind paths: {all_bind_paths}")

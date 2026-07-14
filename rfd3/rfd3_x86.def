@@ -1,0 +1,43 @@
+Bootstrap: docker
+From: rosettacommons/foundry:slim
+
+# Slim Foundry image with RFdiffusion3 / Foundry CLIs (no model weights).
+# Upstream software: https://github.com/RosettaCommons/foundry
+# Official image:    https://hub.docker.com/r/rosettacommons/foundry
+# Cite: Butcher et al. 2025, doi:10.1101/2025.09.18.676967 (and related Foundry papers)
+
+%labels
+    Author EpiGenomicsCode / ProteinDesign-Containers (packaging only)
+    Upstream RosettaCommons/foundry
+    Version 0.2.0-slim
+    Description RFdiffusion3 (Foundry) Singularity container without model weights
+    Source docker://rosettacommons/foundry:slim
+    Citation https://doi.org/10.1101/2025.09.18.676967
+
+%environment
+    export PATH="/app/foundry/.venv/bin:$PATH"
+    # Checkpoints expected via bind mount at /models (or FOUNDRY_CHECKPOINT_DIRS)
+    export FOUNDRY_CHECKPOINT_DIRS="${FOUNDRY_CHECKPOINT_DIRS:-/models}"
+    export HOME="${HOME:-/tmp}"
+    export XDG_CACHE_HOME="${XDG_CACHE_HOME:-/tmp/.cache}"
+    export NUMBA_CACHE_DIR="${NUMBA_CACHE_DIR:-/tmp/numba_cache}"
+    export MPLCONFIGDIR="${MPLCONFIGDIR:-/tmp/matplotlib}"
+
+%runscript
+    if [ $# -eq 0 ]; then
+        exec rfd3 --help
+    else
+        exec "$@"
+    fi
+
+%help
+    RFdiffusion3 (Foundry) Singularity container — slim, no model weights.
+
+    Build:
+        singularity build rfd3_x86.sif rfd3_x86.def
+
+    Download weights (~3 GB for rfd3 only):
+        ./download_models.sh
+
+    Run:
+        python run_foundry_launcher.py --out_dir ./out --inputs ./example.json --ckpt_path rfd3

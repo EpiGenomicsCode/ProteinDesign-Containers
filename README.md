@@ -1,147 +1,117 @@
-# Singularity Container for RFdiffusion
+# Protein Design Containers
 
-This repository contains scripts to build a Singularity container for the **RFdiffusion** protein structure generation model. This container is optimized for **x86_64** systems with NVIDIA GPUs and has been tested on such systems.
+Singularity/Apptainer packaging for open-source protein design tools. Each tool lives in its own directory with a definition file, launcher, and README.
 
-**Key Features:**
-- **RFdiffusion Support:** Provides a containerized environment for running RFdiffusion.
-    - x86_64 architecture support.
-    - Model weights are automatically downloaded during the container build process.
-    - The container includes all necessary dependencies to run RFdiffusion.
+This repository provides **container definitions and convenience launchers only**. The scientific methods, model weights, and primary documentation belong to the original authors (see [Attribution](#attribution--citation)).
 
-**Important Note on RFdiffusion Usage:**
-- While the container provides the core RFdiffusion software and its model weights, users should refer to the [official RFdiffusion GitHub repository](https://github.com/RosettaCommons/RFdiffusion) for detailed instructions on various design protocols, input file formats, and advanced configurations.
+## Tools
 
-## Prerequisites
+| Tool | Directory | Docs | Weights in SIF? | Sylabs pull |
+|------|-----------|------|-----------------|-------------|
+| **RFdiffusion** (original) | [`rfdiffusion/`](rfdiffusion/) | [`rfdiffusion/README.md`](rfdiffusion/README.md) | Yes (baked in) | `library://rfdiffusion/repo/rfdiffusion:amd64` |
+| **RFdiffusion3 / Foundry** | [`rfd3/`](rfd3/) | [`rfd3/README.md`](rfd3/README.md) | No (host `./models`) | `library://rfd3/default/rfd3_x86:slim` |
+| **BoltzGen** | [`boltzgen/`](boltzgen/) | [`boltzgen/README.md`](boltzgen/README.md) | No (host `./models`) | `library://boltzgen/default/boltzgen_x86:latest` |
 
--   Access to a system with Singularity (or Apptainer) installed.
--   Access to the internet to download dependencies and clone repositories during the build.
--   Access to a SLURM-managed cluster (if using the provided `build_container.slurm` script).
--   NVIDIA drivers compatible with CUDA 11.6.2 on the host system if GPU support is needed.
+## Repository layout
 
-## Model Weights Download
-
-The RFdiffusion container automatically downloads the required model weights during the build process using the `scripts/download_models.sh` script from the official RFdiffusion repository. These weights are then moved to the RFdiffusion Python package path within the container, making them directly accessible to the software. No separate manual download or handling of model weights is typically required to use the container.
-
-For specific model versions or advanced use cases, refer to the RFdiffusion documentation.
-
-## Files
-
-This repository is structured as follows:
-
--   `build_container.slurm`: SLURM batch script located in the root directory to build the Singularity container. **Requires user modification for cluster settings.**
--   `rfdiffusion/`: Directory containing files specific to RFdiffusion.
-    -   `rfdiffusion_x86.def`: Singularity definition file for x86_64 systems.
-    -   `run_rfdiffusion_launcher.py`: Python script for convenient execution of the RFdiffusion container.
-
-## Pre-built Containers (Sylabs Cloud)
-
-Pre-built Singularity image files (`.sif`) based on this definition are available on Sylabs Cloud. You can pull the x86_64 container directly using the following command:
-
-```bash
-# x86_64 architecture  
-singularity pull --arch amd64 library://rfdiffusion/repo/rfdiffusion:amd64
+```
+ProteinDesign-Containers/
+├── README.md                 # This overview
+├── keys/                     # Public keys for Sylabs image verification
+├── build_container.slurm     # Optional SLURM helper (RFdiffusion build)
+├── rfdiffusion/              # Original RFdiffusion
+├── rfd3/                     # Foundry slim image (RFD3, RF3, MPNN, …)
+└── boltzgen/                 # BoltzGen
 ```
 
-**Note:** To verify the authenticity of the containers, please verify the key using:
+## Quick start
+
+Pick a tool and follow its README:
+
 ```bash
-singularity key import keys/mypublic.pem 
+# RFdiffusion3 / Foundry (slim, no weights in the SIF)
+cd rfd3
+singularity pull library://rfd3/default/rfd3_x86:slim
+./download_models.sh
+python run_foundry_launcher.py --out_dir ./out --inputs ./design.json --ckpt_path rfd3
+
+# Original RFdiffusion
+cd ../rfdiffusion
+# see rfdiffusion/README.md
+
+# BoltzGen
+cd ../boltzgen
+# see boltzgen/README.md
 ```
 
-## Building the Container
+**Prerequisites:** Singularity or Apptainer; NVIDIA drivers for GPU runs; Python 3 with `absl-py` for the Python launchers (`spython` also for the RFdiffusion launcher).
 
-The `build_container.slurm` script (located in the repository root) can be used to build the RFdiffusion container on a SLURM-managed cluster.
+## Attribution & citation
 
-### Using the SLURM Script (`build_container.slurm`)
+If you use these containers in research, **cite the upstream tools**, not only this packaging repo.
 
-1.  **Navigate to the Repository Root**: Ensure your terminal is in the root directory of this repository where `build_container.slurm` is located.
+### RFdiffusion (original)
 
-2.  **Configure SLURM Script**: Before submitting, open `build_container.slurm` and ensure the following placeholder values are correctly set for your cluster environment:
-    *   `#SBATCH --partition=YOUR_PARTITION`: Set this to the appropriate SLURM partition/queue.
-    *   `#SBATCH --account=YOUR_ACCOUNT`: Set this to your SLURM allocation/account name.
-    *   *(Optional)* Review and adjust other SBATCH directives. The script uses variables like `${MODEL_DIR_NAME}` which would be `rfdiffusion` and `${ARCH}` which would be `x86`.
+Watson et al., *Nature* (2023). [Paper](https://doi.org/10.1038/s41586-023-06415-8) · [GitHub](https://github.com/RosettaCommons/RFdiffusion) · Baker Lab / Institute for Protein Design, University of Washington.
 
-3.  **Submit the SLURM Job**: Use the `sbatch` command to submit the build job.
-
-    ```bash
-    sbatch build_container.slurm rfdiffusion x86 /path/to/your/build/directory
-    ```
-
-    **Arguments:**
-    *   `rfdiffusion`: The model's directory name.
-    *   `x86`: The target architecture.
-    *   `/path/to/your/build/directory`: The directory where the SIF file will be saved.
-
-    **Example:**
-
-    To build RFdiffusion for x86, outputting to `/scratch/user/rfdiffusion_build`:
-    ```bash
-    sbatch build_container.slurm rfdiffusion x86 /scratch/user/rfdiffusion_build
-    ```
-
-### Troubleshooting
-
-- If you encounter CUDA errors, try updating your NVIDIA drivers on the host system to the latest version compatible with CUDA 11.6.x.
-- Some systems may need to use `apptainer` instead of `singularity` command.
-- If you continue experiencing CUDA version mismatches, rebuilding the container with a matching CUDA base image is recommended, though this may involve changing other dependencies like PyTorch and DGL versions in the `%post` section of the definition file.
-
-## Running the Container
-
-Refer to the `%runscript` and `%help` (if added) sections within the `rfdiffusion/rfdiffusion_x86.def` file for low-level details. The runscript executes `python3.9 scripts/run_inference.py \"$@\"` from `/app/RFdiffusion`.
-
-**General Execution (Example):**
-```bash
-singularity exec --nv /path/to/your/rfdiffusion_x86.sif \\
-    inference.output_prefix=/outputs/test_design \\
-    inference.input_pdb=/inputs/my_protein.pdb \\
-    'contigmap.contigs=[100-100]' \\
-    inference.num_designs=1
+```bibtex
+@article{watson2023rfdiffusion,
+  title={De novo design of protein structure and function with {RFdiffusion}},
+  author={Watson, Joseph L. and Juergens, David and Bennett, Nathaniel R. and Trippe, Brian L. and Yim, Jason and Eisenach, Helen E. and Ahern, Woody and Borst, Andrew J. and Ragotte, Robert J. and Milles, Lukas F. and Wicky, Basile I. M. and Hanikel, Nikita and Pellock, Samuel J. and Courbet, Alexis and Sheffler, William and Wang, Jue and Venkatesh, Preetham and Sappington, Isaac and Torres, Susana V{\'a}zquez and Lauko, Anna and De Bortoli, Valentin and Mathieu, Emile and Ovchinnikov, Sergey and Barzilay, Regina and Jaakkola, Tommi S. and DiMaio, Frank and Baek, Minkyung and Baker, David},
+  journal={Nature},
+  volume={620},
+  pages={1089--1100},
+  year={2023},
+  doi={10.1038/s41586-023-06415-8}
+}
 ```
-Remember to bind mount your input and output directories (e.g., using `-B /host/inputs:/inputs,/host/outputs:/outputs`).
 
-### Running RFdiffusion Predictions (using Launcher Script)
+### RFdiffusion3 / Foundry (RFD3, RF3, MPNN)
 
-The `rfdiffusion/run_rfdiffusion_launcher.py` script provides a convenient way to run predictions using the RFdiffusion Singularity container.
+Butcher et al. (RFdiffusion3); Corley et al. (AtomWorks / RF3); Dauparas et al. (ProteinMPNN / LigandMPNN). [Foundry](https://github.com/RosettaCommons/foundry) · [RFD3 preprint](https://doi.org/10.1101/2025.09.18.676967) · Institute for Protein Design / RosettaCommons.
 
-1.  **Prerequisites:**
-    *   Python 3.x
-    *   `spython` and `absl-py` Python libraries: `pip install spython absl-py`
-    *   A built RFdiffusion Singularity container (e.g., `rfdiffusion_x86.sif`).
+```bibtex
+@article{butcher2025_rfdiffusion3,
+  author  = {Butcher, Jasper and Krishna, Rohith and Mitra, Raktim and Brent, Rafael Isaac and Li, Yanjing and Corley, Nathaniel and Kim, Paul T and Funk, Jonathan and Mathis, Simon Valentin and Salike, Saman and Muraishi, Aiko and Eisenach, Helen and Thompson, Tuscan Rock and Chen, Jie and Politanska, Yuliya and Sehgal, Enisha and Coventry, Brian and Zhang, Odin and Qiang, Bo and Didi, Kieran and Kazman, Maxwell and DiMaio, Frank and Baker, David},
+  title   = {De novo Design of All-atom Biomolecular Interactions with {RFdiffusion3}},
+  year    = {2025},
+  doi     = {10.1101/2025.09.18.676967},
+  journal = {bioRxiv}
+}
 
-2.  **Configuration:**
-    *   Ensure the launcher script can find your SIF file. You can:
-        1.  Set the `RFDIFFUSION_SIF` environment variable: `export RFDIFFUSION_SIF=/path/to/your/rfdiffusion_x86.sif`
-        2.  Modify the `_RFDIFFUSION_SIF_PATH` variable directly in `rfdiffusion/run_rfdiffusion_launcher.py`.
-        3.  Use the `--sif_path` command-line argument when running the launcher.
+@article{corley2025accelerating,
+  title   = {Accelerating biomolecular modeling with atomworks and rf3},
+  author  = {Corley, Nathaniel and Mathis, Simon and Krishna, Rohith and Bauer, Magnus S and Thompson, Tuscan R and Ahern, Woody and Kazman, Maxwell W and Brent, Rafael I and Didi, Kieran and Kubaney, Andrew and others},
+  journal = {bioRxiv},
+  year    = {2025}
+}
 
-3.  **Execution:**
-    The launcher script accepts common RFdiffusion parameters as flags and passes any unrecognized arguments directly to the `run_inference.py` script inside the container.
+@article{dauparas2022robust,
+  title   = {Robust deep learning--based protein sequence design using {ProteinMPNN}},
+  author  = {Dauparas, Justas and Anishchenko, Ivan and Bennett, Nathaniel and Bai, Hua and Ragotte, Robert J and Milles, Lukas F and Wicky, Basile IM and Courbet, Alexis and de Haas, Rob J and Bethel, Neville and others},
+  journal = {Science},
+  volume  = {378},
+  number  = {6615},
+  pages   = {49--56},
+  year    = {2022}
+}
+```
 
-    ```bash
-    python rfdiffusion/run_rfdiffusion_launcher.py \\
-        --input_pdb /path/to/input.pdb \\
-        --output_prefix /path/to/output_dir/design_prefix \\
-        --num_designs 5 \\
-        "contigmap.contigs=[50-50/A1-20/50-50]" \\
-        "ppi.hotspot_res=[A10,A12]" 
-    ```
-    Replace the example paths and RFdiffusion arguments with your actual settings. Input and output paths will be automatically bind-mounted into the container.
+### BoltzGen
 
-    **Key Launcher Flags:**
-    *   `--sif_path`: Path to the RFdiffusion Singularity image SIF file (overrides environment variable and hardcoded path).
-    *   `--input_pdb`: Path to the input PDB file (e.g., for motif scaffolding, binder design). Corresponds to `inference.input_pdb`.
-    *   `--output_prefix`: (Required) Prefix for output files. Corresponds to `inference.output_prefix`.
-    *   `--model_directory_path`: Path to custom model weights if not using the container's default. Corresponds to `inference.model_directory_path`.
-    *   `--num_designs`: Number of designs to generate. Corresponds to `inference.num_designs`.
-    *   `--use_gpu`: Set to `true` (default) or `false` to enable/disable NVIDIA GPU runtime.
-    *   `--gpu_devices`: Comma-separated list of GPU devices for `NVIDIA_VISIBLE_DEVICES` (e.g., '0,1').
-    *   `--bind_mounts`: List of additional paths to bind mount (e.g., `"/host/data:/data_in_container"`).
+Stark et al. [GitHub](https://github.com/HannesStark/boltzgen) · [Paper](https://hannes-stark.com/assets/boltzgen.pdf)
 
-    **Passing RFdiffusion Specific Arguments:**
-    Any arguments not recognized by the launcher (like `"contigmap.contigs=[...]"`, `"potentials.guiding_potentials=[...]"` in the example above) are passed directly to the `run_inference.py` script within the container. Refer to the [RFdiffusion documentation](https://github.com/RosettaCommons/RFdiffusion) for the full list of available inference arguments.
+```bibtex
+@article{stark2025boltzgen,
+  author  = {Stark, Hannes and Faltings, Felix and Choi, MinGyu and others},
+  title   = {{BoltzGen}: Toward Universal Binder Design},
+  year    = {2025},
+  journal = {bioRxiv}
+}
+```
 
-    Run `python rfdiffusion/run_rfdiffusion_launcher.py --helpfull` to see all launcher-specific options and how arguments are handled.
+## Acknowledgements (packaging)
 
-## Acknowledgements
-- RFdiffusion by Baker Lab, University of Washington. RFdiffusion builds directly on the architecture and trained parameters of RoseTTAFold. We therefore thank Frank DiMaio and Minkyung Baek, who developed RoseTTAFold. For details, see the [RFdiffusion paper](https://www.biorxiv.org/content/10.1101/2022.12.09.519842v1) and [GitHub](https://github.com/RosettaCommons/RFdiffusion).
-- The research project is generously funded by Cornell University BRC Epigenomics Core Facility (RRID:SCR_021287), Penn State Institute for Computational and Data Sciences (RRID:SCR_025154) , Penn State University Center for Applications of Artificial Intelligence and Machine Learning to Industry Core Facility (AIMI) (RRID:SCR_022867) and supported by a gift to AIMI research from Dell Technologies.
-- Computational support was provided by NSF ACCESS to William KM Lai and Gretta Kellogg through BIO230041.
+Container packaging and launchers in this repository are maintained for HPC / Singularity workflows. Funding and computational support for the packaging effort include Cornell University BRC Epigenomics Core Facility (RRID:SCR_021287), Penn State Institute for Computational and Data Sciences (RRID:SCR_025154), Penn State AIMI (RRID:SCR_022867), a gift to AIMI research from Dell Technologies, and NSF ACCESS (BIO230041) to William KM Lai and Gretta Kellogg.
+
+Upstream software remains under the licenses of the original projects (e.g. BSD for Foundry; see each upstream repository).
