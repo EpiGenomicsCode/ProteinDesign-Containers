@@ -1,6 +1,18 @@
 Bootstrap: docker
 From: nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
 
+# BoltzGen 0.3.2 Singularity/Apptainer container (weights external, host ./models).
+# Upstream software: https://github.com/HannesStark/boltzgen
+# Cite: Stark et al. 2025 — see boltzgen/README.md.
+
+%labels
+    Author EpiGenomicsCode / ProteinDesign-Containers (packaging only)
+    Upstream HannesStark/boltzgen
+    Version 0.3.2
+    Description BoltzGen 0.3.2 Singularity/Apptainer container (weights external)
+    BaseImage docker://nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+    Citation https://hannes-stark.com/assets/boltzgen.pdf
+
 %post
     set -ex
     export DEBIAN_FRONTEND=noninteractive
@@ -29,12 +41,12 @@ From: nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
     conda create -n bg python=3.12 -y
     conda activate bg
 
-    # Install BoltzGen - let pip handle all dependencies properly
-    pip install boltzgen
+    # Install pinned BoltzGen 0.3.2 - let pip handle all dependencies properly
+    pip install --no-cache-dir boltzgen==0.3.2
 
-    # Clean up conda caches to reduce image size
+    # Clean up conda and pip caches to reduce image size
     conda clean -afy
-    pip cache purge
+    rm -rf /root/.cache/pip
 
 %environment
     # Activate conda environment
@@ -58,7 +70,13 @@ From: nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
     fi
 
 %help
-    BoltzGen Singularity container (conda-based installation)
-    
+    BoltzGen 0.3.2 Singularity/Apptainer container (conda-based, weights external)
+
+    Pull (GHCR ORAS):
+        apptainer pull boltzgen_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2
+
+    Build:
+        apptainer build boltzgen_x86.sif boltzgen_x86.def
+
     Usage:
         singularity exec --nv -B ./models:/models boltzgen_x86.sif boltzgen run example.yaml --output output

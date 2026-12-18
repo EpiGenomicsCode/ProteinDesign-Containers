@@ -6,22 +6,23 @@ This repository provides **container definitions and convenience launchers only*
 
 ## Tools
 
-| Tool | Directory | Docs | Weights in SIF? | Sylabs pull |
-|------|-----------|------|-----------------|-------------|
+| Tool | Directory | Docs | Weights in SIF? | Prebuilt image |
+|------|-----------|------|-----------------|----------------|
 | **RFdiffusion** (original) | [`rfdiffusion/`](rfdiffusion/) | [`rfdiffusion/README.md`](rfdiffusion/README.md) | Yes (baked in) | `library://rfdiffusion/repo/rfdiffusion:amd64` |
 | **RFdiffusion3 / Foundry** | [`rfd3/`](rfd3/) | [`rfd3/README.md`](rfd3/README.md) | No (host `./models`) | `library://rfd3/default/rfd3_x86:slim` |
-| **BoltzGen** | [`boltzgen/`](boltzgen/) | [`boltzgen/README.md`](boltzgen/README.md) | No (host `./models`) | `library://boltzgen/default/boltzgen_x86:latest` |
+| **BoltzGen** (`0.3.2`) | [`boltzgen/`](boltzgen/) | [`boltzgen/README.md`](boltzgen/README.md) | No (host `./models`) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2` |
 
 ## Repository layout
 
 ```
 ProteinDesign-Containers/
+├── .github/workflows/        # GitHub Actions GHCR build/push workflows
 ├── README.md                 # This overview
 ├── keys/                     # Public keys for Sylabs image verification
 ├── build_container.slurm     # Optional SLURM helper (RFdiffusion build)
 ├── rfdiffusion/              # Original RFdiffusion
 ├── rfd3/                     # Foundry slim image (RFD3, RF3, MPNN, …)
-└── boltzgen/                 # BoltzGen
+└── boltzgen/                 # BoltzGen 0.3.2 (external weights, GHCR ORAS)
 ```
 
 ## Quick start
@@ -39,8 +40,10 @@ python run_foundry_launcher.py --out_dir ./out --inputs ./design.json --ckpt_pat
 cd ../rfdiffusion
 # see rfdiffusion/README.md
 
-# BoltzGen
+# BoltzGen 0.3.2 (GHCR ORAS, external weights)
 cd ../boltzgen
+apptainer pull boltzgen_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2
+./download_models.sh
 # see boltzgen/README.md
 ```
 

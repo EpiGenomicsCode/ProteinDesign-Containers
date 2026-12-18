@@ -9,7 +9,9 @@ MODEL_DIR="${SCRIPT_DIR}/models"
 SIF_FILE="${SCRIPT_DIR}/boltzgen_x86.sif"
 
 if [ ! -f "$SIF_FILE" ]; then
-    echo "Error: $SIF_FILE not found."
+    echo "Error: $SIF_FILE not found." >&2
+    echo "Pull from GHCR: apptainer pull $SIF_FILE oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2" >&2
+    echo "Or build locally: singularity build $SIF_FILE boltzgen_x86.def" >&2
     exit 1
 fi
 
