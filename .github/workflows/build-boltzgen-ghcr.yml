@@ -100,6 +100,17 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           apptainer --version
 
+      - name: Log in to GHCR (ORAS)
+        if: ${{ !inputs.dry_run }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "${GHCR_TOKEN}" | apptainer registry login \
+            --username "${GITHUB_ACTOR}" \
+            --password-stdin \
+            oras://ghcr.io
+
       - name: Build BoltzGen SIF
         run: |
           set -euo pipefail
@@ -116,11 +127,14 @@ jobs:
 
           sudo mkdir -p "${BUILD_SCRATCH}/tmp" "${BUILD_SCRATCH}/cache"
           sudo chmod 1777 "${BUILD_SCRATCH}/tmp" "${BUILD_SCRATCH}/cache"
-          export APPTAINER_TMPDIR="${BUILD_SCRATCH}/tmp"
-          export APPTAINER_CACHEDIR="${BUILD_SCRATCH}/cache"
 
-          echo "Using APPTAINER_TMPDIR=${APPTAINER_TMPDIR}"
-          sudo -E apptainer build --force boltzgen/boltzgen_x86.sif boltzgen/boltzgen_x86.def
+          echo "Using APPTAINER_TMPDIR=${BUILD_SCRATCH}/tmp"
+          # Use sudo -H (not sudo -E) so root writes to /root/.apptainer
+          # instead of leaving root-owned files in /home/runner/.apptainer.
+          sudo -H env \
+            APPTAINER_TMPDIR="${BUILD_SCRATCH}/tmp" \
+            APPTAINER_CACHEDIR="${BUILD_SCRATCH}/cache" \
+            apptainer build --force boltzgen/boltzgen_x86.sif boltzgen/boltzgen_x86.def
           sudo chown "$(id -u):$(id -g)" boltzgen/boltzgen_x86.sif
           sudo rm -rf "${BUILD_SCRATCH}"
           df -h / /mnt || true
@@ -161,17 +175,6 @@ jobs:
             echo "sif_bytes=${SIF_BYTES}"
             echo "installed_version=${INSTALLED_VERSION}"
           } >> "${GITHUB_OUTPUT}"
-
-      - name: Log in to GHCR (ORAS)
-        if: ${{ !inputs.dry_run }}
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          echo "${GHCR_TOKEN}" | apptainer registry login \
-            --username "${GITHUB_ACTOR}" \
-            --password-stdin \
-            oras://ghcr.io
 
       - name: Push SIF to GHCR via ORAS
         id: push
