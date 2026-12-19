@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+From: nvidia/cuda:12.9.1-runtime-ubuntu22.04
 
 # BoltzGen 0.3.2 Singularity/Apptainer container (weights external, host ./models).
 # Upstream software: https://github.com/HannesStark/boltzgen
@@ -10,7 +10,7 @@ From: nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
     Upstream HannesStark/boltzgen
     Version 0.3.2
     Description BoltzGen 0.3.2 Singularity/Apptainer container (weights external)
-    BaseImage docker://nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+    BaseImage docker://nvidia/cuda:12.9.1-runtime-ubuntu22.04
     Citation https://hannes-stark.com/assets/boltzgen.pdf
 
 %post
@@ -41,8 +41,17 @@ From: nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
     conda create -n bg python=3.12 -y
     conda activate bg
 
-    # Install pinned BoltzGen 0.3.2 - let pip handle all dependencies properly
-    pip install --no-cache-dir boltzgen==0.3.2
+    # Pin PyTorch to a CUDA 12.9 build compatible with cuequivariance-ops-torch-cu12.
+    # PyTorch 2.16 removed torch.jit.script (still used by cuequivariance_ops_torch),
+    # default PyPI torch >=2.11 switched to CUDA 13, and Triton >3.6 hits FP32 TriMul
+    # OutOfResources on Ada/sm_120 GPUs (torch 2.11.0+cu129 ships CUDA 12.9.1 + Triton 3.6.0).
+    pip install --no-cache-dir \
+        --extra-index-url https://download.pytorch.org/whl/cu129 \
+        "torch==2.11.0+cu129" \
+        "cuequivariance-torch==0.14.1" \
+        "cuequivariance-ops-torch-cu12==0.14.1" \
+        "cuequivariance-ops-cu12==0.14.1" \
+        "boltzgen==0.3.2"
 
     # Clean up conda and pip caches to reduce image size
     conda clean -afy
