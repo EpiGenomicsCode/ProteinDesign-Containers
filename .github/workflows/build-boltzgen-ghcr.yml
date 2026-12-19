@@ -170,6 +170,25 @@ jobs:
             exit 1
           fi
 
+          apptainer exec --cleanenv --no-home --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/.cache "${SIF_PATH}" pip check
+
+          apptainer exec --cleanenv --no-home --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/.cache "${SIF_PATH}" python - <<'PY'
+          import importlib.metadata
+          import torch
+          import triton
+          import boltzgen.model.models.boltz
+
+          print("torch:", torch.__version__, "cuda:", torch.version.cuda, "triton:", triton.__version__)
+          for pkg in ("cuequivariance-torch", "cuequivariance-ops-torch-cu12", "cuequivariance-ops-cu12"):
+              print(f"{pkg}:", importlib.metadata.version(pkg))
+          assert torch.version.cuda and torch.version.cuda.startswith("12."), (
+              f"Expected CUDA 12 PyTorch, got {torch.version.cuda}"
+          )
+          assert callable(getattr(torch.jit, "script", None)), (
+              "torch.jit.script missing (breaks cuequivariance_ops_torch)"
+          )
+          PY
+
           {
             echo "sif_human=${SIF_HUMAN}"
             echo "sif_bytes=${SIF_BYTES}"
