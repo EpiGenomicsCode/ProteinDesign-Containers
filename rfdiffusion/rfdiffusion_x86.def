@@ -24,18 +24,36 @@ From: nvcr.io/nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
     apt-get -q update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
+        curl \
         git \
         wget \
-        python3.9 \
-        python3.9-distutils \
-        python3-pip && \
+        gcc \
+        g++ && \
     rm -rf /var/lib/apt/lists/* && apt-get autoremove -y && apt-get clean
 
-    # Pin pip (<25 for Python 3.9 + legacy #egg= syntax) and setuptools (<66 for legacy
-    # setup.py packages such as pathtools / wandb==0.12.0).
-    python3.9 -m pip install -q --no-cache-dir "pip<25" "setuptools<66" wheel
+    # Install Miniforge (conda/mamba) — data.dgl.ai wheel hosting is defunct,
+    # whereas the official dglteam/label/cu116 Anaconda channel still serves dgl=1.0.2.cu116.
+    curl -fsSL -O "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh"
+    bash Miniforge3-Linux-x86_64.sh -b -p /opt/conda
+    rm Miniforge3-Linux-x86_64.sh
 
-    # Enforce 2023-era dependency upper bounds across all installs (np.float/np.int in NumPy <1.24,
+    . /opt/conda/etc/profile.d/conda.sh
+
+    # Create Python 3.9 environment with CUDA 11.6 DGL 1.0.2 from dglteam/label/cu116
+    # and 2023-era NumPy (<1.24 for np.float/np.int) and SciPy (<1.11 for e3nn 0.3.3).
+    conda create -n rfd -y \
+        -c dglteam/label/cu116 \
+        -c conda-forge \
+        "python=3.9" \
+        "dgl=1.0.2.cu116" \
+        "numpy<1.24" \
+        "scipy<1.11" \
+        "pip<25" \
+        "setuptools<66" \
+        wheel
+    conda activate rfd
+
+    # Enforce 2023-era dependency upper bounds across all pip installs (np.float/np.int in NumPy <1.24,
     # e3nn 0.3.3 compatibility with SciPy <1.11 / SymPy <1.12, and wandb 0.12.0 with protobuf <=3.20.3).
     cat <<'EOF' > /tmp/constraints.txt
 numpy<1.24
@@ -51,18 +69,13 @@ EOF
     cd /app/RFdiffusion
     git submodule update --init --recursive
 
-    # Install Python dependencies in separate steps
-    python3.9 -m pip install -q --no-cache-dir \
-        "numpy<1.24" \
-        "scipy<1.11" \
-        "sympy<1.12" \
-        "protobuf<=3.20.3" \
-        dgl==1.0.2+cu116 -f https://data.dgl.ai/wheels/cu116/repo.html
-
+    # Install PyTorch 1.12.1+cu116 and RFdiffusion Python dependencies
     python3.9 -m pip install -q --no-cache-dir \
         torch==1.12.1+cu116 --extra-index-url https://download.pytorch.org/whl/cu116
 
     python3.9 -m pip install -q --no-cache-dir --no-build-isolation \
+        "sympy<1.12" \
+        "protobuf<=3.20.3" \
         e3nn==0.3.3 \
         wandb==0.12.0 \
         pynvml==11.0.0 \
@@ -78,18 +91,22 @@ EOF
     # Download RFdiffusion model weights into /app/RFdiffusion/models
     bash /app/RFdiffusion/scripts/download_models.sh /app/RFdiffusion/models
 
-    # Copy downloaded models into the installed rfdiffusion package path
+    # Move downloaded models into the installed rfdiffusion package path
     PYSPKG=$(python3.9 -c "import site, os; print(os.path.join(site.getsitepackages()[0],'rfdiffusion','models'))")
     mkdir -p "$PYSPKG"
     mv /app/RFdiffusion/models/* "$PYSPKG/"
+
+    # Clean up conda and pip caches to minimize SIF size
+    conda clean -afy
     rm -rf /app/RFdiffusion/models /tmp/constraints.txt /root/.cache/pip
 
 %environment
-    # Set environment variable for DGL to use PyTorch backend
+    export PATH="/opt/conda/envs/rfd/bin:/opt/conda/bin:$PATH"
     export DGLBACKEND="pytorch"
 
 %runscript
-    # Default command when the container is run: execute RFdiffusion inference
+    export PATH="/opt/conda/envs/rfd/bin:/opt/conda/bin:$PATH"
+    export DGLBACKEND="pytorch"
     cd /app/RFdiffusion
     exec python3.9 scripts/run_inference.py "$@"
 

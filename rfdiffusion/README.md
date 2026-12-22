@@ -4,7 +4,7 @@ Singularity/Apptainer packaging for **[RFdiffusion](https://github.com/RosettaCo
 
 This directory contains only the container definition and a convenience launcher. For design protocols, inputs, and scientific documentation, use the [official RFdiffusion repository](https://github.com/RosettaCommons/RFdiffusion).
 
-All 9 upstream RFdiffusion model checkpoints (~4.1 GB) are **baked directly into the `.sif`** (~7 GB total, within GitHub Container Registry's 10 GB single-blob limit), so no separate weight download step is required after pulling.
+All upstream RFdiffusion model checkpoints (~4 GB) are **baked directly into the `.sif`** (~7 GB total, within GitHub Container Registry's 10 GB single-blob limit), so no separate weight download step is required after pulling.
 
 ## Quick Start
 
