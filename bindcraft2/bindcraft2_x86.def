@@ -1,0 +1,89 @@
+Bootstrap: docker
+From: ubuntu:24.04
+
+# BindCraft2 1.0.4 Singularity/Apptainer container (CUDA 12, AlphaFold2 weights external).
+# Upstream software: https://github.com/PacesaLab/BindCraft2
+# Cite: Tredese et al. 2026 (doi:10.5281/zenodo.24438235) and Pacesa et al., Nature 2025 — see bindcraft2/README.md.
+
+%labels
+    Author EpiGenomicsCode / ProteinDesign-Containers (packaging only)
+    Upstream PacesaLab/BindCraft2
+    Version 1.0.4
+    CudaProfile cuda12
+    Description BindCraft2 1.0.4 Singularity/Apptainer container (CUDA 12, weights external)
+    BaseImage docker://ubuntu:24.04
+    Citation https://doi.org/10.5281/zenodo.24438235
+
+%post
+    set -ex
+    export DEBIAN_FRONTEND=noninteractive
+    export PIP_BREAK_SYSTEM_PACKAGES=1
+    export PIP_NO_CACHE_DIR=1
+    export PYTHONUNBUFFERED=1
+
+    # Install system build dependencies (follows upstream containers/Dockerfile).
+    apt-get update && apt-get install -y --no-install-recommends \
+        python3 \
+        python3-pip \
+        python3-dev \
+        build-essential \
+        ca-certificates \
+        git \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+    # Clone BindCraft2 at release tag v1.0.4.
+    # Editable install at /opt/bindcraft is required because settings/ and scaffolds/
+    # live at the repository root and are resolved relative to the source tree.
+    git clone --depth 1 --branch v1.0.4 https://github.com/PacesaLab/BindCraft2.git /opt/bindcraft
+    git config --system --add safe.directory /opt/bindcraft
+    chmod -R a+rX /opt/bindcraft
+
+    # Install BindCraft2 with CUDA 12 JAX + cuEquivariance wheels (broadest HPC driver support:
+    # runs on both CUDA 12.x and CUDA 13.x NVIDIA drivers). ProteinMPNN weights ship in-package.
+    python3 -m pip install --no-cache-dir -e "/opt/bindcraft[cuda12]"
+
+    # Register bundled NVIDIA wheel shared libraries (site-packages/nvidia/*/lib) with ldconfig
+    # so JAX and XLA locate cuDNN, cuBLAS, and CUPTI at runtime without a heavy CUDA base image.
+    python3 -c "import nvidia, pathlib; print('\n'.join(sorted(str(path) for root in nvidia.__path__ for path in pathlib.Path(root).glob('*/lib'))))" \
+        > /etc/ld.so.conf.d/bindcraft-cuda.conf
+    ldconfig
+    ldconfig -p | grep -q libcupti
+
+    # Build-time verification from / so the installed package (not relative CWD) is checked.
+    cd /
+    python3 -c "import jax, bindcraft.proteinmpnn; print('jax', jax.__version__)"
+    bindcraft --help > /dev/null
+    python3 -m bindcraft.selfcheck cuda12 --shipped-only
+
+    rm -rf /root/.cache /tmp/*
+
+%environment
+    export NVIDIA_VISIBLE_DEVICES="${NVIDIA_VISIBLE_DEVICES:-all}"
+    export NVIDIA_DRIVER_CAPABILITIES="${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}"
+    export BINDCRAFT_WEIGHTS="${BINDCRAFT_WEIGHTS:-/models}"
+    export XDG_CACHE_HOME="${XDG_CACHE_HOME:-/tmp/.cache}"
+    export MPLCONFIGDIR="${MPLCONFIGDIR:-/tmp/matplotlib}"
+    export PYTHONUNBUFFERED=1
+
+%runscript
+    if [ $# -eq 0 ]; then
+        exec bindcraft --help
+    else
+        exec bindcraft "$@"
+    fi
+
+%help
+    BindCraft2 1.0.4 Singularity/Apptainer container (CUDA 12, AlphaFold2 weights external)
+
+    Pull (GHCR ORAS):
+        apptainer pull bindcraft2_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/bindcraft2_x86:1.0.4
+
+    Build:
+        apptainer build bindcraft2_x86.sif bindcraft2_x86.def
+
+    Download AlphaFold2 weights (~5.3 GB into ./models/alphafold):
+        ./download_models.sh
+
+    Usage:
+        ./run_bindcraft2.sh design settings.json

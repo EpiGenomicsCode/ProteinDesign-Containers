@@ -1,0 +1,109 @@
+Bootstrap: docker
+From: python:3.12.12-slim-bookworm
+
+# RFD4-Proteina 0.0.3 Singularity/Apptainer container (CUDA 12, weights external in ./models).
+# Upstream software: https://github.com/RosettaCommons/RFD4-Proteina
+# Cite: Corley et al. 2026 (doi:10.64898/2026.11.12.766037) — see rfd4/README.md.
+
+%labels
+    Author EpiGenomicsCode / ProteinDesign-Containers (packaging only)
+    Upstream RosettaCommons/RFD4-Proteina
+    Version 0.0.3
+    CudaProfile cu12
+    Description RFD4-Proteina 0.0.3 Singularity/Apptainer container (CUDA 12, weights external)
+    BaseImage docker://python:3.12.12-slim-bookworm
+    Citation https://doi.org/10.64898/2026.11.12.766037
+
+%post
+    set -ex
+    export DEBIAN_FRONTEND=noninteractive
+    export PIP_DISABLE_PIP_VERSION_CHECK=1
+    export PYTHONNOUSERSITE=1
+    export TMOL_DISABLE_WHEEL_FETCH=1
+    export TMOL_JIT_FALLBACK=0
+    export TMOL_USE_JIT=0
+    export RFD4_ACCELERATOR=cu12
+
+    # build-essential is retained so torch.compile (Inductor/Triton) can compile C++/CUDA glue at runtime.
+    # libxrender1, libx11-6, and libxext6 are runtime dependencies of OpenBabel.
+    apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        build-essential \
+        git \
+        libxrender1 \
+        libx11-6 \
+        libxext6 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+    # Bootstrap hash-pinned pip >= 26.2.2 and uv >= 0.13.4 (upstream Oct 2026 CA trust store fix).
+    python -m pip install --no-cache-dir \
+        "pip @ https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl#sha256=fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70"
+    python -m pip install --no-cache-dir "uv>=0.13.4"
+
+    # Clone RFD4-Proteina at release tag v0.0.3.
+    git clone --depth 1 --branch v0.0.3 https://github.com/RosettaCommons/RFD4-Proteina.git /opt/rfd4
+    git config --system --add safe.directory /opt/rfd4
+    chmod -R a+rX /opt/rfd4
+    cd /opt/rfd4
+
+    # Install CUDA 12 stack (.[all-cuda12], PyTorch cu126, prebuilt tmol-ops-cu12 & cuequivariance-ops-cu12 wheels).
+    # Runs on both CUDA 12.x and CUDA 13.x NVIDIA HPC drivers without requiring a separate CUDA base image.
+    printf 'certifi>=2026.10.19\n' > /tmp/rfd4-constraints.txt
+    uv pip install --system --no-cache --no-sources -c /tmp/rfd4-constraints.txt \
+        --only-binary tmol,tmol-ops-cu12,tmol-ops-cu13 \
+        --extra all-cuda12 --torch-backend cu126 -r pyproject.toml
+    uv pip install --system --no-cache --no-sources --no-deps .
+    rm -f /tmp/rfd4-constraints.txt
+    python -m pip check
+
+    mkdir -p /models /data /opt/rfd4/cache/huggingface /workspace
+    cd /workspace
+
+    # Build-time smoke test (matches upstream Dockerfile verification for cu12).
+    TORCHINDUCTOR_CACHE_DIR=/tmp/rfd4-build-compile RFD4_ACCELERATOR=cu12 python -c \
+        'import os; from importlib.metadata import distributions; import torch, atomworks, rfproteina; from openbabel import pybel; from tmol.score.ljlk.potentials._compiled import ljlk_pose_scores; assert torch.__version__.endswith("+cu126"), torch.__version__; assert pybel.readstring("smi", "CCO").OBMol.NumAtoms() == 3; assert callable(ljlk_pose_scores); ops = {d.metadata["Name"].lower().replace("_", "-") for d in distributions() if d.metadata["Name"].lower().replace("_", "-").startswith("tmol-ops-")}; assert ops == {"tmol-ops-cu12"}, ops; x = torch.ones(8); torch.testing.assert_close(torch.compile(lambda t: t.sin() + 1, backend="inductor", fullgraph=True)(x), x.sin() + 1)'
+    rfd4-generate --help > /dev/null
+    rfd4-evaluate --help > /dev/null
+
+    rm -rf /tmp/rfd4-build-compile /root/.cache /tmp/*
+
+%environment
+    export NVIDIA_VISIBLE_DEVICES="${NVIDIA_VISIBLE_DEVICES:-all}"
+    export NVIDIA_DRIVER_CAPABILITIES="${NVIDIA_DRIVER_CAPABILITIES:-compute,utility}"
+    export HF_HOME="${HF_HOME:-/models}"
+    export DATA_PATH="${DATA_PATH:-/models/data}"
+    export PIP_DISABLE_PIP_VERSION_CHECK=1
+    export PYTHONNOUSERSITE=1
+    export TMOL_DISABLE_WHEEL_FETCH=1
+    export TMOL_JIT_FALLBACK=0
+    export TMOL_USE_JIT=0
+    export XDG_CACHE_HOME="${XDG_CACHE_HOME:-/tmp/.cache}"
+    export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-/tmp/.triton}"
+    export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-/tmp/torchinductor}"
+    export NUMBA_CACHE_DIR="${NUMBA_CACHE_DIR:-/tmp/numba_cache}"
+    export MPLCONFIGDIR="${MPLCONFIGDIR:-/tmp/matplotlib}"
+
+%runscript
+    if [ $# -eq 0 ]; then
+        exec rfd4-generate --help
+    elif [ "$1" = "rfd4-generate" ] || [ "$1" = "rfd4-evaluate" ] || [ "$1" = "rfd4-train" ] || [ "$1" = "rfd4-train-ae" ] || [ "$1" = "python" ] || [ "$1" = "python3" ] || [ "$1" = "bash" ]; then
+        exec "$@"
+    else
+        exec rfd4-generate "$@"
+    fi
+
+%help
+    RFD4-Proteina 0.0.3 Singularity/Apptainer container (CUDA 12, weights external)
+
+    Pull (GHCR ORAS):
+        apptainer pull rfd4_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd4_x86:0.0.3
+
+    Build:
+        apptainer build rfd4_x86.sif rfd4_x86.def
+
+    Download Hugging Face model bundle (~1.7 GB into ./models):
+        ./download_models.sh
+
+    Usage:
+        ./run_rfd4.sh inputs=binder.yaml num_replicates=2 out_dir=./runs/first '~metrics'

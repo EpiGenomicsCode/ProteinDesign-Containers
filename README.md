@@ -10,7 +10,9 @@ This repository provides **container definitions and convenience launchers only*
 |------|-----------|------|-----------------|----------------------------|
 | **RFdiffusion** (`1.1.0`) | [`rfdiffusion/`](rfdiffusion/) | [`rfdiffusion/README.md`](rfdiffusion/README.md) | Yes (baked in) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/rfdiffusion_x86:1.1.0` |
 | **RFdiffusion3 / Foundry** (`slim`) | [`rfd3/`](rfd3/) | [`rfd3/README.md`](rfd3/README.md) | No (host `./models`) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim` |
+| **RFD4-Proteina** (`0.0.3`) | [`rfd4/`](rfd4/) | [`rfd4/README.md`](rfd4/README.md) | No (host `./models`) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd4_x86:0.0.3` |
 | **BoltzGen** (`0.3.2`) | [`boltzgen/`](boltzgen/) | [`boltzgen/README.md`](boltzgen/README.md) | No (host `./models`) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2` |
+| **BindCraft2** (`1.0.4`) | [`bindcraft2/`](bindcraft2/) | [`bindcraft2/README.md`](bindcraft2/README.md) | No (AF2 in `./models`; MPNN shipped) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/bindcraft2_x86:1.0.4` |
 
 ## Repository layout
 
@@ -22,7 +24,9 @@ ProteinDesign-Containers/
 ├── build_container.slurm     # Optional SLURM helper (RFdiffusion build)
 ├── rfdiffusion/              # Original RFdiffusion 1.1.0 (baked-in weights, GHCR ORAS)
 ├── rfd3/                     # Foundry slim image: RFD3, RF3, MPNN, … (external weights, GHCR ORAS)
-└── boltzgen/                 # BoltzGen 0.3.2 (external weights, GHCR ORAS)
+├── rfd4/                     # RFD4-Proteina 0.0.3 (CUDA 12, external weights, GHCR ORAS)
+├── boltzgen/                 # BoltzGen 0.3.2 (external weights, GHCR ORAS)
+└── bindcraft2/               # BindCraft2 1.0.4 (CUDA 12, external AF2 weights, GHCR ORAS)
 ```
 
 ## Quick start
@@ -46,6 +50,18 @@ cd ../boltzgen
 apptainer pull boltzgen_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2
 ./download_models.sh
 # see boltzgen/README.md
+
+# RFD4-Proteina 0.0.3 (external weights)
+cd ../rfd4
+apptainer pull rfd4_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd4_x86:0.0.3
+./download_models.sh
+# see rfd4/README.md
+
+# BindCraft2 1.0.4 (external AlphaFold2 weights)
+cd ../bindcraft2
+apptainer pull bindcraft2_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/bindcraft2_x86:1.0.4
+./download_models.sh
+# see bindcraft2/README.md
 ```
 
 **Prerequisites:** Apptainer or Singularity; NVIDIA drivers for GPU runs; Python 3 with `absl-py` for the Python launchers (`spython` also for the RFdiffusion launcher).
@@ -114,8 +130,45 @@ Stark et al. [GitHub](https://github.com/HannesStark/boltzgen) · [Paper](https:
 }
 ```
 
+### RFD4-Proteina
+
+Corley et al. [GitHub](https://github.com/RosettaCommons/RFD4-Proteina) · [Preprint](https://doi.org/10.64898/2026.11.12.766037) · Institute for Protein Design / NVIDIA GenAIR.
+
+```bibtex
+@article{corley2026rfd4proteina,
+  title   = {Biomolecular design through latent reasoning with {RFD4-Proteina}},
+  author  = {Corley, Nathaniel and Didi, Kieran and Kazman, Maxwell W. and Brent, Rafael I. and others},
+  year    = {2026},
+  journal = {bioRxiv},
+  doi     = {10.64898/2026.11.12.766037}
+}
+```
+
+### BindCraft2
+
+Tredese et al. (BindCraft2); Pacesa et al. (BindCraft). [GitHub](https://github.com/PacesaLab/BindCraft2) · [Zenodo](https://doi.org/10.5281/zenodo.24438235) · Pacesa Lab, University of Zurich.
+
+```bibtex
+@software{tredese2026bindcraft2,
+  author    = {Tredese, L. and M{\"a}eots, M.-E. and Chernova, E. and Derni{\v{c}}, J. and Sch{\"a}rrer, T. and Pacesa, M.},
+  title     = {{BindCraft2}},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.24438235}
+}
+
+@article{pacesa2025bindcraft,
+  title   = {One-shot design of functional protein binders with {BindCraft}},
+  author  = {Pacesa, Martin and Nickel, Lennart and Schellhaas, Christian and Schmidt, Joseph and Pyatova, Ekaterina and Kissling, Lucas and Barendse, Patrick and Choudhury, Jagrity and Kapoor, Srajan and Alcaraz-Serna, Ana and others},
+  journal = {Nature},
+  volume  = {646},
+  pages   = {483--492},
+  year    = {2025}
+}
+```
+
 ## Acknowledgements (packaging)
 
 Container packaging and launchers in this repository are maintained for HPC / Singularity workflows. Funding and computational support for the packaging effort include Cornell University BRC Epigenomics Core Facility (RRID:SCR_021287), Penn State Institute for Computational and Data Sciences (RRID:SCR_025154), Penn State AIMI (RRID:SCR_022867), a gift to AIMI research from Dell Technologies, and NSF ACCESS (BIO230041) to William KM Lai and Gretta Kellogg.
 
-Upstream software remains under the licenses of the original projects (e.g. BSD for Foundry; see each upstream repository).
+Upstream software remains under the licenses of the original projects (e.g. BSD-3-Clause for Foundry and RFD4-Proteina, MIT for BoltzGen, and the BindCraft2 Source-Available Hosting-Restricted License for BindCraft2; see each directory's README and upstream repository).

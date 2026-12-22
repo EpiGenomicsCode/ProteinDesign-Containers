@@ -19,6 +19,7 @@ logs/
 *.err
 smoke_out*/
 out/
+hydra_outputs/
 **/smoke_all_*/
 
 # Python / editor
