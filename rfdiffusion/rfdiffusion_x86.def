@@ -88,6 +88,24 @@ EOF
     python3.9 -m pip install -q --no-cache-dir --no-build-isolation /app/RFdiffusion/env/SE3Transformer
     python3.9 -m pip install -q --no-cache-dir --no-build-isolation /app/RFdiffusion --no-deps
 
+    # Prioritize conda-forge's newer C++/OpenMP runtimes (libstdc++.so.6 with GLIBCXX_3.4.29+,
+    # libgcc_s.so.1, libgomp.so.1) over Ubuntu 20.04's /lib/x86_64-linux-gnu/libstdc++.so.6
+    # without exposing conda's libtinfo/libssl to system binaries. Otherwise, importing PyTorch
+    # before SciPy (as scripts/run_inference.py does) caches Ubuntu's older libstdc++.so.6.
+    mkdir -p /opt/conda/envs/rfd/lib/cxx-override
+    for lib in libstdc++.so.6 libgcc_s.so.1 libgomp.so.1; do
+        target=$(readlink -f "/opt/conda/envs/rfd/lib/${lib}" || true)
+        if [ -n "${target}" ] && [ -f "${target}" ]; then
+            ln -sf "${target}" "/opt/conda/envs/rfd/lib/cxx-override/${lib}"
+        fi
+    done
+    echo "/opt/conda/envs/rfd/lib/cxx-override" > /etc/ld.so.conf.d/00-conda-cxx.conf
+    ldconfig
+    export LD_LIBRARY_PATH="/opt/conda/envs/rfd/lib/cxx-override:${LD_LIBRARY_PATH:-}"
+
+    # Verify full run_inference.py import graph before downloading ~4 GB of weights
+    (cd /app/RFdiffusion && DGLBACKEND=pytorch python3.9 scripts/run_inference.py --help > /dev/null)
+
     # Download RFdiffusion model weights into /app/RFdiffusion/models
     bash /app/RFdiffusion/scripts/download_models.sh /app/RFdiffusion/models
 
@@ -102,10 +120,12 @@ EOF
 
 %environment
     export PATH="/opt/conda/envs/rfd/bin:/opt/conda/bin:$PATH"
+    export LD_LIBRARY_PATH="/opt/conda/envs/rfd/lib/cxx-override:${LD_LIBRARY_PATH:-}"
     export DGLBACKEND="pytorch"
 
 %runscript
     export PATH="/opt/conda/envs/rfd/bin:/opt/conda/bin:$PATH"
+    export LD_LIBRARY_PATH="/opt/conda/envs/rfd/lib/cxx-override:${LD_LIBRARY_PATH:-}"
     export DGLBACKEND="pytorch"
     cd /app/RFdiffusion
     exec python3.9 scripts/run_inference.py "$@"

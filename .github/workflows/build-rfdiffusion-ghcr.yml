@@ -159,11 +159,11 @@ jobs:
 
           apptainer inspect "${SIF_PATH}"
 
-          apptainer run --cleanenv --no-home --env HOME=/tmp --env XDG_CACHE_HOME=/tmp/.cache "${SIF_PATH}" --help > /dev/null
+          apptainer run --cleanenv --no-home --home /tmp --env XDG_CACHE_HOME=/tmp/.cache "${SIF_PATH}" --help > /dev/null
 
-          INSTALLED_VERSION=$(apptainer exec --cleanenv --no-home --env HOME=/tmp "${SIF_PATH}" \
+          INSTALLED_VERSION=$(apptainer exec --cleanenv --no-home --home /tmp "${SIF_PATH}" \
             python3.9 -c "import importlib.metadata; print(importlib.metadata.version('rfdiffusion'))")
-          UPSTREAM_COMMIT=$(apptainer exec --cleanenv --no-home --env HOME=/tmp "${SIF_PATH}" \
+          UPSTREAM_COMMIT=$(apptainer exec --cleanenv --no-home --home /tmp "${SIF_PATH}" \
             git -C /app/RFdiffusion rev-parse --short HEAD)
           echo "Verified installed rfdiffusion version: ${INSTALLED_VERSION} (commit ${UPSTREAM_COMMIT})"
 
@@ -172,19 +172,22 @@ jobs:
             exit 1
           fi
 
-          apptainer exec --cleanenv --no-home --env HOME=/tmp --env DGLBACKEND=pytorch "${SIF_PATH}" python3.9 - <<'PY'
+          apptainer exec --cleanenv --no-home --home /tmp --env DGLBACKEND=pytorch "${SIF_PATH}" python3.9 - <<'PY'
           import glob
           import os
           import site
           import subprocess
-          import numpy as np
+          # Import torch before scipy/rfdiffusion to mirror scripts/run_inference.py's load order
           import torch
+          import numpy as np
+          import scipy.spatial
           import dgl
           import e3nn
           import wandb
           import hydra
           from se3_transformer.model.transformer import SE3Transformer
           import rfdiffusion.inference.utils
+          import rfdiffusion.SE3_network
 
           print(
               "torch:", torch.__version__,
