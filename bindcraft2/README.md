@@ -166,7 +166,8 @@ Please cite BindCraft2 and its foundational methods when using this container in
   journal = {Nature},
   volume  = {646},
   pages   = {483--492},
-  year    = {2025}
+  year    = {2025},
+  doi     = {10.1038/s41586-025-09429-6}
 }
 ```
 
