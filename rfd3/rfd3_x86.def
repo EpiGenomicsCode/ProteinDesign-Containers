@@ -9,9 +9,9 @@ From: rosettacommons/foundry:slim
 %labels
     Author EpiGenomicsCode / ProteinDesign-Containers (packaging only)
     Upstream RosettaCommons/foundry
-    Version 0.2.0-slim
-    Description RFdiffusion3 (Foundry) Singularity container without model weights
-    Source docker://rosettacommons/foundry:slim
+    Version slim
+    Description RFdiffusion3 (Foundry) Singularity/Apptainer container without model weights
+    BaseImage docker://rosettacommons/foundry:slim
     Citation https://doi.org/10.1101/2025.09.18.676967
 
 %environment
@@ -31,10 +31,13 @@ From: rosettacommons/foundry:slim
     fi
 
 %help
-    RFdiffusion3 (Foundry) Singularity container — slim, no model weights.
+    RFdiffusion3 (Foundry) Singularity/Apptainer container — slim, no model weights.
+
+    Pull (GHCR ORAS):
+        apptainer pull rfd3_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim
 
     Build:
-        singularity build rfd3_x86.sif rfd3_x86.def
+        apptainer build rfd3_x86.sif rfd3_x86.def
 
     Download weights (~3 GB for rfd3 only):
         ./download_models.sh

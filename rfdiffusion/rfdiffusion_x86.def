@@ -1,30 +1,68 @@
 Bootstrap: docker
 From: nvcr.io/nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
 
+# RFdiffusion 1.1.0 Singularity/Apptainer container (model weights baked in).
+# Upstream software: https://github.com/RosettaCommons/RFdiffusion
+# Cite: Watson et al., Nature 2023 (doi:10.1038/s41586-023-06415-8) — see rfdiffusion/README.md.
+
+%labels
+    Author EpiGenomicsCode / ProteinDesign-Containers (packaging only)
+    Upstream RosettaCommons/RFdiffusion
+    Version 1.1.0
+    Description RFdiffusion 1.1.0 Singularity/Apptainer container (weights baked in)
+    BaseImage docker://nvcr.io/nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
+    Citation https://doi.org/10.1038/s41586-023-06415-8
+
 %post
+    set -ex
+    export DEBIAN_FRONTEND=noninteractive
+
+    # Remove legacy NVIDIA CUDA APT lists in cuda:11.6.2-ubuntu20.04 (expired 7fa2af80 GPG key);
+    # only Ubuntu focal packages are installed below.
+    rm -f /etc/apt/sources.list.d/cuda*.list /etc/apt/sources.list.d/nvidia*.list
+
     apt-get -q update && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        git wget \
-        python3.9 python3-pip && \
-
-    python3.9 -m pip install -q -U --no-cache-dir pip && \
-
+    apt-get install -y --no-install-recommends \
+        ca-certificates \
+        git \
+        wget \
+        python3.9 \
+        python3.9-distutils \
+        python3-pip && \
     rm -rf /var/lib/apt/lists/* && apt-get autoremove -y && apt-get clean
 
+    # Pin pip (<25 for Python 3.9 + legacy #egg= syntax) and setuptools (<66 for legacy
+    # setup.py packages such as pathtools / wandb==0.12.0).
+    python3.9 -m pip install -q --no-cache-dir "pip<25" "setuptools<66" wheel
+
+    # Enforce 2023-era dependency upper bounds across all installs (np.float/np.int in NumPy <1.24,
+    # e3nn 0.3.3 compatibility with SciPy <1.11 / SymPy <1.12, and wandb 0.12.0 with protobuf <=3.20.3).
+    cat <<'EOF' > /tmp/constraints.txt
+numpy<1.24
+scipy<1.11
+sympy<1.12
+protobuf<=3.20.3
+setuptools<66
+EOF
+    export PIP_CONSTRAINT=/tmp/constraints.txt
+
     # Clone RFdiffusion repository and pull submodule(s)
-    git clone https://github.com/RosettaCommons/RFdiffusion.git /app/RFdiffusion
+    git clone --depth 1 https://github.com/RosettaCommons/RFdiffusion.git /app/RFdiffusion
     cd /app/RFdiffusion
     git submodule update --init --recursive
 
     # Install Python dependencies in separate steps
     python3.9 -m pip install -q --no-cache-dir \
-        'numpy<2' \
+        "numpy<1.24" \
+        "scipy<1.11" \
+        "sympy<1.12" \
+        "protobuf<=3.20.3" \
         dgl==1.0.2+cu116 -f https://data.dgl.ai/wheels/cu116/repo.html
 
     python3.9 -m pip install -q --no-cache-dir \
         torch==1.12.1+cu116 --extra-index-url https://download.pytorch.org/whl/cu116
 
-    python3.9 -m pip install -q --no-cache-dir \
+    python3.9 -m pip install -q --no-cache-dir --no-build-isolation \
         e3nn==0.3.3 \
         wandb==0.12.0 \
         pynvml==11.0.0 \
@@ -34,17 +72,17 @@ From: nvcr.io/nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
         pyrsistent==0.19.3
 
     # Install RFdiffusion local packages (SE3Transformer and RFdiffusion)
-    python3.9 -m pip install -q --no-cache-dir /app/RFdiffusion/env/SE3Transformer
-    python3.9 -m pip install -q --no-cache-dir /app/RFdiffusion --no-deps
+    python3.9 -m pip install -q --no-cache-dir --no-build-isolation /app/RFdiffusion/env/SE3Transformer
+    python3.9 -m pip install -q --no-cache-dir --no-build-isolation /app/RFdiffusion --no-deps
 
     # Download RFdiffusion model weights into /app/RFdiffusion/models
     bash /app/RFdiffusion/scripts/download_models.sh /app/RFdiffusion/models
 
     # Copy downloaded models into the installed rfdiffusion package path
     PYSPKG=$(python3.9 -c "import site, os; print(os.path.join(site.getsitepackages()[0],'rfdiffusion','models'))")
-    mkdir -p $PYSPKG
-    mv /app/RFdiffusion/models/* $PYSPKG/ 
-    rm -rf /app/RFdiffusion/models
+    mkdir -p "$PYSPKG"
+    mv /app/RFdiffusion/models/* "$PYSPKG/"
+    rm -rf /app/RFdiffusion/models /tmp/constraints.txt /root/.cache/pip
 
 %environment
     # Set environment variable for DGL to use PyTorch backend
@@ -54,3 +92,15 @@ From: nvcr.io/nvidia/cuda:11.6.2-cudnn8-runtime-ubuntu20.04
     # Default command when the container is run: execute RFdiffusion inference
     cd /app/RFdiffusion
     exec python3.9 scripts/run_inference.py "$@"
+
+%help
+    RFdiffusion 1.1.0 Singularity/Apptainer container (model weights baked in)
+
+    Pull (GHCR ORAS):
+        apptainer pull rfdiffusion_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfdiffusion_x86:1.1.0
+
+    Build:
+        apptainer build rfdiffusion_x86.sif rfdiffusion_x86.def
+
+    Usage:
+        python run_rfdiffusion_launcher.py --input_pdb input.pdb --output_prefix ./out/design --num_designs 5 "contigmap.contigs=[100-100]"

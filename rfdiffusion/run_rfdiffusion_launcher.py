@@ -28,8 +28,12 @@ from spython.main import Client
 # --- SIF Path Configuration ---
 # Option 1: Set the SIF path directly in this script.
 # _RFDIFFUSION_SIF_PATH = "/path/to/your/rfdiffusion_x86.sif"
-# Option 2: Set the SIF path via an environment variable.
-_RFDIFFUSION_SIF_PATH = os.environ.get("RFDIFFUSION_SIF")
+# Option 2: Set via RFDIFFUSION_SIF env var, or fall back to ./rfdiffusion_x86.sif.
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+_DEFAULT_LOCAL_SIF = os.path.join(_SCRIPT_DIR, "rfdiffusion_x86.sif")
+_RFDIFFUSION_SIF_PATH = os.environ.get("RFDIFFUSION_SIF") or (
+    _DEFAULT_LOCAL_SIF if os.path.exists(_DEFAULT_LOCAL_SIF) else None
+)
 
 FLAGS = flags.FLAGS
 
@@ -94,9 +98,11 @@ flags.DEFINE_list(
 def main(argv):
     if not FLAGS.sif_path:
         print(
-            "ERROR: RFdiffusion SIF path not specified. " 
-            "Please set the RFDIFFUSION_SIF environment variable or " 
-            "edit the _RFDIFFUSION_SIF_PATH in the script, or use --sif_path."
+            "ERROR: RFdiffusion SIF path not specified.\n"
+            "Pull into rfdiffusion/ via:\n"
+            "  apptainer pull rfdiffusion_x86.sif "
+            "oras://ghcr.io/epigenomicscode/proteindesign-containers/rfdiffusion_x86:1.1.0\n"
+            "Or set RFDIFFUSION_SIF / pass --sif_path."
         )
         sys.exit(1)
 

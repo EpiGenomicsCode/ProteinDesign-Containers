@@ -1,6 +1,6 @@
 #!/bin/bash
 # Download RFdiffusion3 / Foundry checkpoints into ./models (host-side).
-# Weights stay outside the SIF so the image stays under Psy Labs' ~9 GB limit.
+# Weights stay outside the SIF (~3.4 GB) so the image stays well within GHCR's 10 GB single-blob limit.
 #
 # Upstream: https://github.com/RosettaCommons/foundry
 # Cite Butcher et al., bioRxiv 2025 (doi:10.1101/2025.09.18.676967) and related
@@ -17,8 +17,14 @@ WHAT="${1:-rfd3}"
 
 if [ ! -e "$SIF_FILE" ]; then
     echo "Error: SIF not found: $SIF_FILE" >&2
-    echo "Build with: singularity build rfd3_x86.sif rfd3_x86.def" >&2
-    echo "Or pull: singularity pull library://rfd3/default/rfd3_x86:slim" >&2
+    echo "Pull from GHCR: apptainer pull $SIF_FILE oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim" >&2
+    echo "Or build locally: apptainer build $SIF_FILE rfd3_x86.def" >&2
+    exit 1
+fi
+
+CONTAINER_BIN="$(command -v apptainer || command -v singularity || true)"
+if [ -z "$CONTAINER_BIN" ]; then
+    echo "Error: Neither apptainer nor singularity found on PATH." >&2
     exit 1
 fi
 
@@ -31,7 +37,7 @@ mkdir -p "$MODEL_DIR"
 echo "Downloading Foundry checkpoints ($WHAT) into $MODEL_DIR ..."
 echo "This does NOT modify the SIF."
 
-singularity exec --cleanenv --no-home --home /tmp --writable-tmpfs \
+"$CONTAINER_BIN" exec --cleanenv --no-home --home /tmp --writable-tmpfs \
     -B "$MODEL_DIR":/models \
     --env XDG_CACHE_HOME=/tmp/.cache \
     --env TMPDIR=/tmp \

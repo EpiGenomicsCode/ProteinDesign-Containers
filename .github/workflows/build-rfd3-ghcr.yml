@@ -1,0 +1,277 @@
+name: Build and Push RFD3 (Foundry) SIF to GHCR
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Primary GHCR image tag to push (e.g. slim)"
+        required: true
+        type: string
+        default: "slim"
+      push_version_tag:
+        description: "Also push :<rc-foundry-version>-slim tag detected at build time"
+        required: false
+        type: boolean
+        default: true
+      push_latest:
+        description: "Also push the :latest tag"
+        required: false
+        type: boolean
+        default: true
+      dry_run:
+        description: "Build and verify SIF without pushing to GHCR"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-rfd3-ghcr-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate tag and target GHCR URI
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${INPUT_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]]; then
+            echo "::error::Invalid OCI tag: ${INPUT_TAG}"
+            exit 1
+          fi
+
+          IMAGE_REPO=$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
+          IMAGE_BASE="oras://ghcr.io/${IMAGE_REPO}/rfd3_x86"
+
+          echo "Requested GHCR tag:   ${INPUT_TAG}"
+          echo "Target ORAS base URI: ${IMAGE_BASE}"
+
+          {
+            echo "image_tag=${INPUT_TAG}"
+            echo "image_base=${IMAGE_BASE}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Free disk space on runner
+        run: |
+          set -euo pipefail
+          echo "=== Disk space before cleanup ==="
+          df -h / /mnt || true
+
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /usr/share/swift \
+            /usr/local/share/powershell \
+            /opt/hostedtoolcache/CodeQL
+          docker image prune -af || true
+          docker builder prune -af || true
+
+          echo "=== Disk space after cleanup ==="
+          df -h / /mnt || true
+
+      - name: Install Apptainer
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends software-properties-common
+          sudo add-apt-repository -y ppa:apptainer/ppa
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends apptainer
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          # Allow unprivileged user namespaces on Ubuntu 24.04 for smoke tests
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          apptainer --version
+
+      - name: Log in to GHCR (ORAS)
+        if: ${{ !inputs.dry_run }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "${GHCR_TOKEN}" | apptainer registry login \
+            --username "${GITHUB_ACTOR}" \
+            --password-stdin \
+            oras://ghcr.io
+
+      - name: Build RFD3 (Foundry) SIF
+        run: |
+          set -euo pipefail
+          ROOT_AVAIL=$(df -Pk / | awk 'NR==2 {print $4}')
+          MNT_AVAIL=0
+          if mountpoint -q /mnt; then
+            MNT_AVAIL=$(df -Pk /mnt | awk 'NR==2 {print $4}')
+          fi
+          if [ "${MNT_AVAIL}" -gt "${ROOT_AVAIL}" ]; then
+            BUILD_SCRATCH="/mnt/apptainer-build"
+          else
+            BUILD_SCRATCH="${RUNNER_TEMP}/apptainer-build"
+          fi
+
+          sudo mkdir -p "${BUILD_SCRATCH}/tmp" "${BUILD_SCRATCH}/cache"
+          sudo chmod 1777 "${BUILD_SCRATCH}/tmp" "${BUILD_SCRATCH}/cache"
+
+          echo "Using APPTAINER_TMPDIR=${BUILD_SCRATCH}/tmp"
+          # Use sudo -H (not sudo -E) so root writes to /root/.apptainer
+          # instead of leaving root-owned files in /home/runner/.apptainer.
+          sudo -H env \
+            APPTAINER_TMPDIR="${BUILD_SCRATCH}/tmp" \
+            APPTAINER_CACHEDIR="${BUILD_SCRATCH}/cache" \
+            apptainer build --force rfd3/rfd3_x86.sif rfd3/rfd3_x86.def
+          sudo chown "$(id -u):$(id -g)" rfd3/rfd3_x86.sif
+          sudo rm -rf "${BUILD_SCRATCH}"
+          df -h / /mnt || true
+
+      - name: Verify SIF size, Foundry CLIs, and installed rc-foundry version
+        id: verify
+        run: |
+          set -euo pipefail
+          SIF_PATH="rfd3/rfd3_x86.sif"
+          SIF_BYTES=$(stat -c%s "${SIF_PATH}")
+          SIF_HUMAN=$(ls -lh "${SIF_PATH}" | awk '{print $5}')
+          echo "Built ${SIF_PATH}: ${SIF_HUMAN} (${SIF_BYTES} bytes)"
+
+          # GHCR enforces a 10 GB per-layer (blob) limit; SIF is uploaded as one blob.
+          MAX_BYTES=10000000000
+          if [ "${SIF_BYTES}" -ge "${MAX_BYTES}" ]; then
+            echo "::error::SIF size (${SIF_HUMAN}, ${SIF_BYTES} bytes) exceeds GHCR's 10 GB single-blob limit."
+            exit 1
+          fi
+
+          apptainer inspect "${SIF_PATH}"
+
+          EXEC_ARGS=(
+            --cleanenv
+            --no-home
+            --env HOME=/tmp
+            --env XDG_CACHE_HOME=/tmp/.cache
+            --env DISABLE_CUEQUIVARIANCE=1
+          )
+
+          apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" bash -lc '
+            set -euo pipefail
+            for cli in foundry rfd3 rf3 mpnn; do
+              command -v "${cli}"
+            done
+          '
+          apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" foundry --help > /dev/null
+          apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" rfd3 --help > /dev/null
+
+          INSTALLED_VERSION=$(apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" python - <<'PY'
+          import importlib.metadata
+          for dist_name in ("rc-foundry", "foundry"):
+              try:
+                  print(importlib.metadata.version(dist_name))
+                  break
+              except importlib.metadata.PackageNotFoundError:
+                  continue
+          else:
+              raise SystemExit("Could not locate rc-foundry/foundry distribution metadata")
+          PY
+          )
+          echo "Verified installed Foundry version: ${INSTALLED_VERSION}"
+
+          apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" python - <<'PY'
+          import torch
+          print("torch:", torch.__version__, "cuda:", torch.version.cuda)
+          PY
+
+          SANITIZED_VER=$(echo "${INSTALLED_VERSION}" | tr '+' '-')
+          VERSION_TAG="${SANITIZED_VER}-slim"
+
+          {
+            echo "sif_human=${SIF_HUMAN}"
+            echo "sif_bytes=${SIF_BYTES}"
+            echo "installed_version=${INSTALLED_VERSION}"
+            echo "version_tag=${VERSION_TAG}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Push SIF to GHCR via ORAS
+        id: push
+        if: ${{ !inputs.dry_run }}
+        env:
+          IMAGE_BASE: ${{ steps.meta.outputs.image_base }}
+          IMAGE_TAG: ${{ steps.meta.outputs.image_tag }}
+          INSTALLED_VERSION: ${{ steps.verify.outputs.installed_version }}
+          VERSION_TAG: ${{ steps.verify.outputs.version_tag }}
+          PUSH_VERSION_TAG: ${{ inputs.push_version_tag }}
+          PUSH_LATEST: ${{ inputs.push_latest }}
+        run: |
+          set -euo pipefail
+          SIF_PATH="rfd3/rfd3_x86.sif"
+          PUSH_ARGS=()
+
+          if apptainer push --help | grep -q -- '--annotation'; then
+            PUSH_ARGS+=(
+              --description "RFdiffusion3 / Foundry ${INSTALLED_VERSION} slim Singularity/Apptainer container (weights external)"
+              --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+              --annotation "org.opencontainers.image.version=${INSTALLED_VERSION}-slim"
+            )
+          fi
+
+          echo "Pushing ${IMAGE_BASE}:${IMAGE_TAG} ..."
+          apptainer push "${PUSH_ARGS[@]}" "${SIF_PATH}" "${IMAGE_BASE}:${IMAGE_TAG}"
+
+          if [ "${PUSH_VERSION_TAG}" = "true" ] && [ -n "${VERSION_TAG}" ] && [ "${VERSION_TAG}" != "${IMAGE_TAG}" ]; then
+            echo "Pushing ${IMAGE_BASE}:${VERSION_TAG} ..."
+            apptainer push "${PUSH_ARGS[@]}" "${SIF_PATH}" "${IMAGE_BASE}:${VERSION_TAG}"
+          fi
+
+          if [ "${PUSH_LATEST}" = "true" ] && [ "${IMAGE_TAG}" != "latest" ] && [ "${VERSION_TAG}" != "latest" ]; then
+            echo "Pushing ${IMAGE_BASE}:latest ..."
+            apptainer push "${PUSH_ARGS[@]}" "${SIF_PATH}" "${IMAGE_BASE}:latest"
+          fi
+
+      - name: Write workflow summary
+        if: always()
+        env:
+          IMAGE_BASE: ${{ steps.meta.outputs.image_base }}
+          IMAGE_TAG: ${{ steps.meta.outputs.image_tag }}
+          VERSION_TAG: ${{ steps.verify.outputs.version_tag }}
+          PUSH_VERSION_TAG: ${{ inputs.push_version_tag }}
+          PUSH_LATEST: ${{ inputs.push_latest }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PUSH_OUTCOME: ${{ steps.push.outcome }}
+          SIF_HUMAN: ${{ steps.verify.outputs.sif_human }}
+          INSTALLED_VERSION: ${{ steps.verify.outputs.installed_version }}
+        run: |
+          {
+            echo "## RFD3 (Foundry) SIF Build Summary"
+            echo ""
+            echo "- **Foundry (\`rc-foundry\`) version:** \`${INSTALLED_VERSION:-unknown}\`"
+            echo "- **SIF size:** \`${SIF_HUMAN:-unknown}\` (weights external)"
+            if [ "${DRY_RUN}" = "true" ]; then
+              echo "- **Push:** skipped (\`dry_run=true\`)"
+            elif [ "${PUSH_OUTCOME}" = "success" ]; then
+              echo "- **Pushed:** \`${IMAGE_BASE}:${IMAGE_TAG}\`"
+              if [ "${PUSH_VERSION_TAG}" = "true" ] && [ -n "${VERSION_TAG}" ] && [ "${VERSION_TAG}" != "${IMAGE_TAG}" ]; then
+                echo "- **Also pushed:** \`${IMAGE_BASE}:${VERSION_TAG}\`"
+              fi
+              if [ "${PUSH_LATEST}" = "true" ] && [ "${IMAGE_TAG}" != "latest" ]; then
+                echo "- **Also pushed:** \`${IMAGE_BASE}:latest\`"
+              fi
+              echo ""
+              echo "### Pull command"
+              echo "\`\`\`bash"
+              echo "apptainer pull rfd3_x86.sif ${IMAGE_BASE}:${IMAGE_TAG}"
+              echo "\`\`\`"
+              echo ""
+              echo "> On first push, verify package visibility for \`proteindesign-containers/rfd3_x86\` is set to **Public** in GitHub Packages for anonymous pulls."
+            else
+              echo "- **Push:** \`${PUSH_OUTCOME:-not run}\`"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"

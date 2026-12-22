@@ -1,4 +1,4 @@
-# RFdiffusion3 (Foundry) Singularity Container
+# RFdiffusion3 (Foundry) Singularity / Apptainer Container
 
 Singularity/Apptainer packaging for **[Foundry](https://github.com/RosettaCommons/foundry)** — including **RFdiffusion3 (RFD3)**, **RF3**, **RFdiffusion3NA**, and **ProteinMPNN / LigandMPNN** — based on the official `rosettacommons/foundry:slim` Docker image.
 
@@ -8,30 +8,30 @@ This directory provides a **slim** container definition (no baked-in weights), a
 
 ## Quick Start
 
-### Option 1: Pull from Sylabs Cloud (Recommended)
+### Option 1: Pull from GitHub Container Registry via ORAS (Recommended)
 
 ```bash
-singularity pull library://rfd3/default/rfd3_x86:slim
+# Apptainer (or substitute `singularity` on SingularityCE systems)
+apptainer pull rfd3_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim
+
+# Or pull a version-pinned slim tag (e.g., :<foundry-version>-slim) or :latest:
+# apptainer pull rfd3_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:latest
 ```
 
-Optional signature check:
-
-```bash
-singularity key import ../keys/rfd3_public.asc
-singularity verify rfd3_x86.sif
-```
+> Pass `rfd3_x86.sif` explicitly as the target filename so `download_models.sh` and `run_foundry_launcher.py` locate it automatically.
 
 ### Option 2: Build from Definition File
 
 ```bash
-singularity build rfd3_x86.sif rfd3_x86.def
+apptainer build rfd3_x86.sif rfd3_x86.def
+# or: singularity build rfd3_x86.sif rfd3_x86.def
 ```
 
 ## Setup
 
 ### 1. Download Model Weights
 
-Weights are **not** inside the SIF (keeps the image ~3.4 GB for Psy Labs). Download to the host:
+Weights are **not** inside the SIF (keeps the `.sif` around ~3.4 GB, well within GHCR's 10 GB single-blob limit). Download to the host:
 
 ```bash
 mkdir -p models
@@ -90,6 +90,25 @@ The launcher bind-mounts `./models` → `/models` and overlays `foundry.env` so 
 `foundry.env` sets `DISABLE_CUEQUIVARIANCE=1` because the slim image has no C compiler and RF3’s cuEquivariance/Triton path needs one; this is slower but portable. For full RF3 speed, set `DISABLE_CUEQUIVARIANCE=0`, export `CC` to a host `gcc`, and pass that toolchain with `--bind_mounts`.
 
 For design protocols and input formats, see the [Foundry RFD3 docs](https://github.com/RosettaCommons/foundry/tree/main/models/rfd3).
+
+## Publishing to GHCR (Maintainers)
+
+Prebuilt `.sif` images are published to GitHub Container Registry via ORAS using the manual GitHub Actions workflow [`.github/workflows/build-rfd3-ghcr.yml`](../.github/workflows/build-rfd3-ghcr.yml):
+
+1. Open **Actions → Build and Push RFD3 (Foundry) SIF to GHCR → Run workflow**.
+2. Confirm `tag` (default `slim`), `push_version_tag` (default `true`, which also tags `:<rc-foundry-version>-slim` detected at build time), and `push_latest` (default `true`). Use `dry_run: true` to verify the build and `.sif` size without pushing.
+3. On the **first push**, open the package (`proteindesign-containers/rfd3_x86`) under the `EpiGenomicsCode` GitHub Packages settings and set visibility to **Public** so users can pull anonymously.
+
+If pushing a locally/HPC-built image manually instead of via GitHub Actions:
+
+```bash
+echo "${GHCR_TOKEN}" | apptainer registry login --username "${GITHUB_USER}" --password-stdin oras://ghcr.io
+apptainer push \
+  --description "RFdiffusion3 / Foundry slim Singularity/Apptainer container (weights external)" \
+  --annotation org.opencontainers.image.source=https://github.com/EpiGenomicsCode/ProteinDesign-Containers \
+  rfd3_x86.sif \
+  oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim
+```
 
 ## Attribution & citation
 

@@ -345,7 +345,9 @@ def main(argv: Sequence[str]) -> None:
     if sif is None or not sif.exists():
         print(
             f"ERROR: SIF not found: {FLAGS.sif_path}\n"
-            "Set --sif_path / RFD3_SIF / FOUNDRY_SIF, or build via build_rfd3.slurm.",
+            "Pull from GHCR: apptainer pull rfd3_x86.sif "
+            "oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim\n"
+            "Or set --sif_path / RFD3_SIF / FOUNDRY_SIF, or build from rfd3_x86.def.",
             file=sys.stderr,
         )
         sys.exit(1)

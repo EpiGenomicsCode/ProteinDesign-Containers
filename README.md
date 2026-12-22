@@ -1,53 +1,54 @@
 # Protein Design Containers
 
-Singularity/Apptainer packaging for open-source protein design tools. Each tool lives in its own directory with a definition file, launcher, and README.
+Singularity/Apptainer packaging for open-source protein design tools, with prebuilt `.sif` images published via **ORAS** on **GitHub Container Registry (GHCR)**. Each tool lives in its own directory with a definition file, launcher, and README.
 
 This repository provides **container definitions and convenience launchers only**. The scientific methods, model weights, and primary documentation belong to the original authors (see [Attribution](#attribution--citation)).
 
 ## Tools
 
-| Tool | Directory | Docs | Weights in SIF? | Prebuilt image |
-|------|-----------|------|-----------------|----------------|
-| **RFdiffusion** (original) | [`rfdiffusion/`](rfdiffusion/) | [`rfdiffusion/README.md`](rfdiffusion/README.md) | Yes (baked in) | `library://rfdiffusion/repo/rfdiffusion:amd64` |
-| **RFdiffusion3 / Foundry** | [`rfd3/`](rfd3/) | [`rfd3/README.md`](rfd3/README.md) | No (host `./models`) | `library://rfd3/default/rfd3_x86:slim` |
+| Tool | Directory | Docs | Weights in SIF? | Prebuilt image (GHCR ORAS) |
+|------|-----------|------|-----------------|----------------------------|
+| **RFdiffusion** (`1.1.0`) | [`rfdiffusion/`](rfdiffusion/) | [`rfdiffusion/README.md`](rfdiffusion/README.md) | Yes (baked in) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/rfdiffusion_x86:1.1.0` |
+| **RFdiffusion3 / Foundry** (`slim`) | [`rfd3/`](rfd3/) | [`rfd3/README.md`](rfd3/README.md) | No (host `./models`) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim` |
 | **BoltzGen** (`0.3.2`) | [`boltzgen/`](boltzgen/) | [`boltzgen/README.md`](boltzgen/README.md) | No (host `./models`) | `oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2` |
 
 ## Repository layout
 
 ```
 ProteinDesign-Containers/
-├── .github/workflows/        # GitHub Actions GHCR build/push workflows
+├── .github/workflows/        # GitHub Actions GHCR ORAS build/push workflows
 ├── README.md                 # This overview
-├── keys/                     # Public keys for Sylabs image verification
+├── keys/                     # Legacy public keys (archived Sylabs signatures)
 ├── build_container.slurm     # Optional SLURM helper (RFdiffusion build)
-├── rfdiffusion/              # Original RFdiffusion
-├── rfd3/                     # Foundry slim image (RFD3, RF3, MPNN, …)
+├── rfdiffusion/              # Original RFdiffusion 1.1.0 (baked-in weights, GHCR ORAS)
+├── rfd3/                     # Foundry slim image: RFD3, RF3, MPNN, … (external weights, GHCR ORAS)
 └── boltzgen/                 # BoltzGen 0.3.2 (external weights, GHCR ORAS)
 ```
 
 ## Quick start
 
-Pick a tool and follow its README:
+Pick a tool and follow its README (substitute `singularity` for `apptainer` on SingularityCE systems):
 
 ```bash
-# RFdiffusion3 / Foundry (slim, no weights in the SIF)
+# RFdiffusion3 / Foundry (slim, external weights)
 cd rfd3
-singularity pull library://rfd3/default/rfd3_x86:slim
+apptainer pull rfd3_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfd3_x86:slim
 ./download_models.sh
 python run_foundry_launcher.py --out_dir ./out --inputs ./design.json --ckpt_path rfd3
 
-# Original RFdiffusion
+# Original RFdiffusion 1.1.0 (weights baked into the SIF)
 cd ../rfdiffusion
+apptainer pull rfdiffusion_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/rfdiffusion_x86:1.1.0
 # see rfdiffusion/README.md
 
-# BoltzGen 0.3.2 (GHCR ORAS, external weights)
+# BoltzGen 0.3.2 (external weights)
 cd ../boltzgen
 apptainer pull boltzgen_x86.sif oras://ghcr.io/epigenomicscode/proteindesign-containers/boltzgen_x86:0.3.2
 ./download_models.sh
 # see boltzgen/README.md
 ```
 
-**Prerequisites:** Singularity or Apptainer; NVIDIA drivers for GPU runs; Python 3 with `absl-py` for the Python launchers (`spython` also for the RFdiffusion launcher).
+**Prerequisites:** Apptainer or Singularity; NVIDIA drivers for GPU runs; Python 3 with `absl-py` for the Python launchers (`spython` also for the RFdiffusion launcher).
 
 ## Attribution & citation
 
