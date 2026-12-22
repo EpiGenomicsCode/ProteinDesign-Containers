@@ -14,6 +14,14 @@ From: rosettacommons/foundry:slim
     BaseImage docker://rosettacommons/foundry:slim
     Citation https://doi.org/10.1101/2025.09.18.676967
 
+%post
+    set -ex
+    # Remove baked-in .env files so python-dotenv find_dotenv() returns "" on a read-only SIF.
+    # Otherwise `foundry install` calls dotenv.set_key('/app/foundry/.env', ...) and fails
+    # creating /app/foundry/.tmp_* on read-only squashfs, and load_dotenv(override=True)
+    # overrides FOUNDRY_CHECKPOINT_DIRS with the image's /test-weights path.
+    rm -f /app/foundry/.env /app/.env /.env
+
 %environment
     export PATH="/app/foundry/.venv/bin:$PATH"
     # Checkpoints expected via bind mount at /models (or FOUNDRY_CHECKPOINT_DIRS)

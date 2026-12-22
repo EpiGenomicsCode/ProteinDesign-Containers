@@ -21,8 +21,8 @@ See ``rfd3/README.md`` for full BibTeX (RFD3, RF3/AtomWorks, ProteinMPNN).
 
 Mirrors the style of ``rfdiffusion/run_rfdiffusion_launcher.py`` and the
 ``boltzgen/run_boltzgen.sh`` bind-mount pattern: resolves the SIF, mounts
-``./models`` → ``/models``, overlays ``foundry.env``, sets cache/env vars, and
-forwards any Foundry CLI (rfd3, rf3, rfd3na, mpnn, foundry, …).
+``./models`` → ``/models``, loads host ``foundry.env`` defaults via ``--env``,
+sets cache/env vars, and forwards any Foundry CLI (rfd3, rf3, rfd3na, mpnn, foundry, …).
 
 Examples
 --------
@@ -91,8 +91,8 @@ flags.DEFINE_string(
 flags.DEFINE_string(
     "foundry_env",
     str(_DEFAULT_FOUNDRY_ENV),
-    "Host .env file bind-mounted over /app/foundry/.env so load_dotenv "
-    "does not pick up the image's /test-weights path.",
+    "Optional host env file whose KEY=VALUE entries are forwarded via --env "
+    "(never bind-mounted to /app/foundry/.env so read-only SIFs stay .env-free).",
 )
 flags.DEFINE_enum(
     "tool",
@@ -135,7 +135,7 @@ flags.DEFINE_list(
 flags.DEFINE_boolean(
     "writable_tmpfs",
     False,
-    "Add --writable-tmpfs (needed for some foundry install .env writes).",
+    "Add --writable-tmpfs (only needed for legacy SIFs that still contain /app/foundry/.env).",
 )
 flags.DEFINE_boolean(
     "dry_run",
@@ -154,15 +154,33 @@ def _ensure_dir(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
 
 
+def _load_env_file(path: Optional[Path]) -> dict[str, str]:
+    """Parse simple KEY=VALUE lines from foundry.env without touching container .env."""
+    parsed: dict[str, str] = {}
+    if not path or not path.is_file():
+        return parsed
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].strip()
+        key, _, val = line.partition("=")
+        key = key.strip()
+        val = val.strip().strip("'\"")
+        if key:
+            parsed[key] = val
+    return parsed
+
+
 def _collect_auto_binds(
     model_dir: Path,
-    foundry_env: Optional[Path],
     out_dir: Optional[Path],
     inputs: Optional[Path],
     extra: Sequence[str],
     passthrough: Sequence[str],
 ) -> List[str]:
-    """Build singularity -B specs. Always mount models + CWD + foundry.env."""
+    """Build singularity -B specs. Always mount models + CWD (never /app/foundry/.env)."""
     binds: List[str] = []
     seen: Set[str] = set()
 
@@ -174,9 +192,6 @@ def _collect_auto_binds(
     cwd = Path.cwd().resolve()
     add(f"{cwd}:{cwd}")
     add(f"{model_dir}:{_CONTAINER_MODELS}")
-
-    if foundry_env and foundry_env.is_file():
-        add(f"{foundry_env}:/app/foundry/.env")
 
     if out_dir is not None:
         _ensure_dir(out_dir)
@@ -269,6 +284,7 @@ def _run_singularity(
     sif: Path,
     command: Sequence[str],
     binds: Sequence[str],
+    foundry_env: Optional[Path],
     use_gpu: bool,
     gpu_devices: Optional[str],
     writable_tmpfs: bool,
@@ -294,8 +310,13 @@ def _run_singularity(
     for spec in binds:
         argv.extend(["-B", spec])
 
+    file_env = _load_env_file(foundry_env)
     env_pairs = {
-        "FOUNDRY_CHECKPOINT_DIRS": _CONTAINER_MODELS,
+        **file_env,
+        "FOUNDRY_CHECKPOINT_DIRS": os.environ.get(
+            "FOUNDRY_CHECKPOINT_DIRS",
+            file_env.get("FOUNDRY_CHECKPOINT_DIRS", _CONTAINER_MODELS),
+        ),
         "XDG_CACHE_HOME": "/tmp/.cache",
         "TRITON_CACHE_DIR": "/tmp/.triton",
         "NUMBA_CACHE_DIR": "/tmp/numba_cache",
@@ -303,7 +324,10 @@ def _run_singularity(
         "TMPDIR": "/tmp",
         # Official slim image has no C compiler; cuEquivariance/Triton JIT needs one.
         # Foundry honors DISABLE_CUEQUIVARIANCE (see foundry/__init__.py).
-        "DISABLE_CUEQUIVARIANCE": os.environ.get("DISABLE_CUEQUIVARIANCE", "1"),
+        "DISABLE_CUEQUIVARIANCE": os.environ.get(
+            "DISABLE_CUEQUIVARIANCE",
+            file_env.get("DISABLE_CUEQUIVARIANCE", "1"),
+        ),
     }
     # Power users re-enabling cueq: forward host compiler hints under --cleanenv.
     for key in ("CC", "CXX", "CFLAGS", "CXXFLAGS"):
@@ -374,25 +398,20 @@ def main(argv: Sequence[str]) -> None:
     command = _build_command(tool, out_dir, inputs, FLAGS.ckpt_path, passthrough)
     binds = _collect_auto_binds(
         model_dir=model_dir,
-        foundry_env=foundry_env,
         out_dir=out_dir,
         inputs=inputs,
         extra=FLAGS.bind_mounts or [],
         passthrough=passthrough,
     )
 
-    # foundry install needs writable overlay for .env updates
-    writable = FLAGS.writable_tmpfs or (
-        tool == "foundry" and passthrough and passthrough[0] == "install"
-    )
-
     rc = _run_singularity(
         sif=sif,
         command=command,
         binds=binds,
+        foundry_env=foundry_env,
         use_gpu=FLAGS.use_gpu,
         gpu_devices=FLAGS.gpu_devices,
-        writable_tmpfs=writable,
+        writable_tmpfs=FLAGS.writable_tmpfs,
         dry_run=FLAGS.dry_run,
     )
     if rc != 0:

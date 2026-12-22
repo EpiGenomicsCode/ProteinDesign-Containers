@@ -30,14 +30,18 @@ fi
 
 mkdir -p "$MODEL_DIR"
 
-# foundry install updates /app/foundry/.env via dotenv.
-# Use --writable-tmpfs so that write succeeds on the read-only SIF.
-# Do NOT bind-mount foundry.env here — os.replace() on a bind-mounted file
-# fails with "Device or resource busy". Inference launchers bind foundry.env.
+# /app/foundry/.env is removed during SIF %post so python-dotenv find_dotenv()
+# returns "" and skips .env persistence cleanly on a read-only SIF without
+# requiring --writable-tmpfs (set RFD3_WRITABLE_TMPFS=1 only for legacy SIFs).
+EXTRA_ARGS=()
+if [ "${RFD3_WRITABLE_TMPFS:-0}" = "1" ]; then
+    EXTRA_ARGS+=(--writable-tmpfs)
+fi
+
 echo "Downloading Foundry checkpoints ($WHAT) into $MODEL_DIR ..."
 echo "This does NOT modify the SIF."
 
-"$CONTAINER_BIN" exec --cleanenv --no-home --home /tmp --writable-tmpfs \
+"$CONTAINER_BIN" exec --cleanenv --no-home --home /tmp "${EXTRA_ARGS[@]}" \
     -B "$MODEL_DIR":/models \
     --env XDG_CACHE_HOME=/tmp/.cache \
     --env TMPDIR=/tmp \

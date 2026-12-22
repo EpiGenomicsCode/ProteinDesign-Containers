@@ -85,7 +85,7 @@ python run_foundry_launcher.py --tool foundry -- list-installed
 | `--sif_path` / `RFD3_SIF` | `./rfd3_x86.sif` |
 | `--model_directory_path` / `RFD3_MODEL_DIR` | `./models` |
 
-The launcher bind-mounts `./models` → `/models` and overlays `foundry.env` so Foundry’s `load_dotenv` does not use the image’s `/test-weights` path.
+The launcher bind-mounts `./models` → `/models` and forwards `foundry.env` defaults via `--env` (`/app/foundry/.env` is removed during the `.sif` build so `python-dotenv` neither overrides `FOUNDRY_CHECKPOINT_DIRS` nor attempts read-only `.env` writes during `foundry install`).
 
 `foundry.env` sets `DISABLE_CUEQUIVARIANCE=1` because the slim image has no C compiler and RF3’s cuEquivariance/Triton path needs one; this is slower but portable. For full RF3 speed, set `DISABLE_CUEQUIVARIANCE=0`, export `CC` to a host `gcc`, and pass that toolchain with `--bind_mounts`.
 

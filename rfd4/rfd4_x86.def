@@ -66,6 +66,7 @@ From: python:3.12.12-slim-bookworm
     rfd4-generate --help > /dev/null
     rfd4-evaluate --help > /dev/null
 
+    rm -f /opt/rfd4/.env /opt/rfd4/.env.local /opt/.env /.env
     rm -rf /tmp/rfd4-build-compile /root/.cache /tmp/*
 
 %environment

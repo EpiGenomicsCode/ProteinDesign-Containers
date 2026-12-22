@@ -157,17 +157,33 @@ jobs:
           EXEC_ARGS=(
             --cleanenv
             --no-home
-            --env HOME=/tmp
+            --home /tmp
             --env XDG_CACHE_HOME=/tmp/.cache
             --env DISABLE_CUEQUIVARIANCE=1
           )
 
           apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" bash -lc '
             set -euo pipefail
+            for env_path in /app/foundry/.env /app/.env /.env; do
+              if [ -e "${env_path}" ]; then
+                echo "Unexpected baked-in dotenv file in SIF: ${env_path}" >&2
+                exit 1
+              fi
+            done
             for cli in foundry rfd3 rf3 mpnn; do
               command -v "${cli}"
             done
           '
+          apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" python - <<'PY'
+          import dotenv
+          import foundry.inference_engines.checkpoint_registry as cr
+
+          ns = {"__file__": cr.__file__}
+          exec(compile("import dotenv\nfound = dotenv.find_dotenv()\n", cr.__file__, "exec"), ns)
+          assert ns["found"] == "", (
+              f"Expected find_dotenv() == '' from {cr.__file__}, got {ns['found']!r}"
+          )
+          PY
           apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" foundry --help > /dev/null
           apptainer exec "${EXEC_ARGS[@]}" "${SIF_PATH}" rfd3 --help > /dev/null
 
